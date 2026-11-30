@@ -8,5 +8,7 @@ if [[ "${CI:-}" != true ]]; then
 fi
 # Keep the gate and R8 policy identical in ordinary CI and Release's direct CI job.
 # The release-lint exemption is valid only after this unchanged checkout's full gate succeeds.
+# The Dependabot automerge policy needs Python 3.11+ (tomllib), which only the runner image guarantees.
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github
 ./gradlew qualityGate --continue
 ./gradlew :app:assembleRelease -PqualityGatePassed=true

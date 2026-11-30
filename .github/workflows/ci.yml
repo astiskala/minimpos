@@ -8,17 +8,23 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    # Naming bash explicitly adds -o pipefail to every run step.
+    shell: bash
+
 jobs:
   quality-gate:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,17 +41,16 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      - name: Quality gate and release build
+      - name: Run the quality gate and release build
         run: |
-          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s .github
           # Use the runner image's browser; helper pages themselves make no network requests.
           MINIMPOS_CHROME="$(command -v google-chrome)"
           export MINIMPOS_CHROME
           scripts/ci
 
-      # Only main's successful CI may supply an APK to the signing workflow.
-      - name: Prepare unsigned release artifact
-        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+      # Only main's successful push/manual CI may supply an APK to Release.
+      - name: Prepare the unsigned release artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           COMMIT: ${{ github.sha }}
           RUN_ID: ${{ github.run_id }}
@@ -57,8 +62,8 @@ jobs:
           java -jar tooling/build/libs/minimpos-tooling.jar release manifest --artifact build/release-artifact \
               --commit "$COMMIT" --run-id "$RUN_ID" --run-attempt "$RUN_ATTEMPT"
 
-      - name: Upload unsigned release artifact
-        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+      - name: Upload the unsigned release artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ github.sha }}-${{ github.run_attempt }}
@@ -66,7 +71,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload reports
+      - name: Upload the build reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

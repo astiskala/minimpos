@@ -12,26 +12,38 @@ class CiScriptTest {
     val temporary = TemporaryFolder()
 
     @Test
-    fun `CI runs the complete gate before the release build with the lint exemption`() {
+    fun `CI runs the policy tests and complete gate before the release build with the lint exemption`() {
         val fixture = fixture()
         assertThat(run(fixture)).isEqualTo(0)
         assertThat(Files.readAllLines(fixture.resolve("calls")))
-            .containsExactly("qualityGate --continue", ":app:assembleRelease -PqualityGatePassed=true")
-            .inOrder()
+            .containsExactly(
+                "python3 -m unittest discover -s .github",
+                "qualityGate --continue",
+                ":app:assembleRelease -PqualityGatePassed=true",
+            ).inOrder()
+    }
+
+    @Test
+    fun `failed policy tests stop CI before Gradle and keep their exit status`() {
+        val fixture = fixture()
+        assertThat(run(fixture, pythonExit = 5)).isEqualTo(5)
+        assertThat(Files.readAllLines(fixture.resolve("calls"))).containsExactly("python3 -m unittest discover -s .github")
     }
 
     @Test
     fun `a failed gate never builds a release and keeps its exit status`() {
         val fixture = fixture()
         assertThat(run(fixture, gateExit = 7)).isEqualTo(7)
-        assertThat(Files.readAllLines(fixture.resolve("calls"))).containsExactly("qualityGate --continue")
+        assertThat(Files.readAllLines(fixture.resolve("calls")))
+            .containsExactly("python3 -m unittest discover -s .github", "qualityGate --continue")
+            .inOrder()
     }
 
     @Test
     fun `a failed release build keeps its exit status`() {
         val fixture = fixture()
         assertThat(run(fixture, releaseExit = 9)).isEqualTo(9)
-        assertThat(Files.readAllLines(fixture.resolve("calls"))).hasSize(2)
+        assertThat(Files.readAllLines(fixture.resolve("calls"))).hasSize(3)
     }
 
     @Test
@@ -57,11 +69,22 @@ class CiScriptTest {
             """.trimMargin(),
         )
         check(root.resolve("gradlew").toFile().setExecutable(true))
+        val python = Files.createDirectory(root.resolve("bin")).resolve("python3")
+        Files.writeString(
+            python,
+            """#!/usr/bin/env bash
+            |[[ "${'$'}PYTHONDONTWRITEBYTECODE" == 1 ]] || exit 98
+            |printf 'python3 %s\n' "${'$'}*" >> "${'$'}CALLS"
+            |exit "${'$'}PYTHON_EXIT"
+            """.trimMargin(),
+        )
+        check(python.toFile().setExecutable(true))
         return root
     }
 
     private fun run(
         root: Path,
+        pythonExit: Int = 0,
         gateExit: Int = 0,
         releaseExit: Int = 0,
         ci: String = "true",
@@ -72,7 +95,9 @@ class CiScriptTest {
                 temporary.root.toPath(),
                 mapOf(
                     "CI" to ci,
+                    "PATH" to "${root.resolve("bin")}:${System.getenv("PATH")}",
                     "CALLS" to root.resolve("calls").toString(),
+                    "PYTHON_EXIT" to pythonExit.toString(),
                     "GATE_EXIT" to gateExit.toString(),
                     "RELEASE_EXIT" to releaseExit.toString(),
                 ),

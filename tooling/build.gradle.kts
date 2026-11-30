@@ -9,7 +9,7 @@ dependencies {
     testImplementation(libs.archunit)
 }
 
-// A standalone, tested executable: the signing job runs this CI-built JAR, never Gradle or dependency resolution.
+// A standalone, tested executable: Release's publish job runs this CI-built JAR, never Gradle or dependency resolution.
 val cliJar =
     tasks.register<Jar>("cliJar") {
         archiveFileName.set("minimpos-tooling.jar")

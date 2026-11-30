@@ -10,31 +10,31 @@ updates:
     groups:
       kotlin:
         patterns:
-          - "org.jetbrains.kotlin*"
-          - "com.google.devtools.ksp*"
+          - 'org.jetbrains.kotlin*'
+          - 'com.google.devtools.ksp*'
       android-gradle-plugin:
         patterns:
-          - "com.android*"
+          - 'com.android*'
       androidx:
         patterns:
-          - "androidx.*"
+          - 'androidx.*'
       kotlinx:
         patterns:
-          - "org.jetbrains.kotlinx*"
+          - 'org.jetbrains.kotlinx*'
       code-quality:
         patterns:
-          - "com.diffplug.spotless*"
-          - "dev.detekt*"
-          - "io.nlopez.compose.rules*"
-          - "com.tngtech.archunit*"
-          - "nu.validator*"
+          - 'com.diffplug.spotless*'
+          - 'dev.detekt*'
+          - 'io.nlopez.compose.rules*'
+          - 'com.tngtech.archunit*'
+          - 'nu.validator*'
       testing:
         patterns:
-          - "junit*"
-          - "com.google.truth*"
-          - "org.robolectric*"
-          - "com.squareup.okhttp3:mockwebserver*"
-          - "org.jsoup*"
+          - 'junit*'
+          - 'com.google.truth*'
+          - 'org.robolectric*'
+          - 'com.squareup.okhttp3:mockwebserver*'
+          - 'org.jsoup*'
     # The Adyen library (com.adyen) stays ungrouped: each upgrade needs its own review (see CONTRIBUTING.md).
 
   - package-ecosystem: github-actions
@@ -46,4 +46,4 @@ updates:
     groups:
       github-actions:
         patterns:
-          - "*"
+          - '*'

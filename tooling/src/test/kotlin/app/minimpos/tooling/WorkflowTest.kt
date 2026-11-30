@@ -1,6 +1,7 @@
 package app.minimpos.tooling
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 import java.nio.file.Files
 import java.nio.file.Path
@@ -15,9 +16,9 @@ class WorkflowTest {
     }
 
     @Test
-    fun `signing job uses only exact CI tooling with no Gradle or compiler`() {
+    fun `publish job uses only exact CI tooling with no Gradle or compiler`() {
         val workflow = Files.readString(repository.resolve(".github/workflows/release.yml"))
-        val release = workflow.substringAfter("\n  release:\n")
+        val release = workflow.substringAfter("\n  publish:\n")
         assertThat(release).contains("environment: release")
         assertThat(release).contains("""ref: ${'$'}{{ needs.prepare.outputs.commit }}""")
         assertThat(release).contains("""--name "release-${'$'}COMMIT-${'$'}RUN_ATTEMPT"""")
@@ -29,7 +30,7 @@ class WorkflowTest {
         for (forbidden in listOf("./gradlew", "setup-gradle@", "kotlinc", "setup-node@", "node ")) {
             assertThat(release).doesNotContain(forbidden)
         }
-        val beforeSigning = workflow.substringBefore("\n  release:\n")
+        val beforeSigning = workflow.substringBefore("\n  publish:\n")
         assertThat(beforeSigning).contains("./gradlew :tooling:cliJar")
         val prepare = beforeSigning.substringBefore("\n  ci:\n")
         assertThat(prepare).contains("environment: release-version-push")
@@ -60,10 +61,27 @@ class WorkflowTest {
     }
 
     @Test
+    fun `release CI job runs the same steps as CI after verifying its checkout`() {
+        // A composite action would share them, but actionlint rejects `$/` and zizmor flags `./` action references.
+        val steps = Regex("""^ {6}- (?:uses|name): .*|^ {8}uses: .*""", RegexOption.MULTILINE)
+        val ci = Files.readString(repository.resolve(".github/workflows/ci.yml")).substringAfter("\n  quality-gate:\n")
+        val release =
+            Files
+                .readString(repository.resolve(".github/workflows/release.yml"))
+                .substringAfter("\n  ci:\n")
+                .substringBefore("\n  publish:\n")
+        val ciSteps = steps.findAll(ci).map { it.value }.toList()
+        assertThat(ciSteps).hasSize(9)
+        assertThat(steps.findAll(release).map { it.value }.toList() - "      - name: Verify the checked-out commit")
+            .containsExactlyElementsIn(ciSteps)
+            .inOrder()
+    }
+
+    @Test
     fun `release calls CI directly or reuses verified successful artifacts without polling or rebuilding tooling twice`() {
         val workflow = Files.readString(repository.resolve(".github/workflows/release.yml"))
         val prepare = workflow.substringBefore("\n  ci:\n")
-        val ci = workflow.substringAfter("\n  ci:\n").substringBefore("\n  release:\n")
+        val ci = workflow.substringAfter("\n  ci:\n").substringBefore("\n  publish:\n")
         assertThat(ci).contains("scripts/ci")
         assertThat(ci).contains("if: needs.prepare.outputs.run == ''")
         assertThat(ci).contains("""ref: ${'$'}{{ needs.prepare.outputs.commit }}""")
@@ -79,6 +97,23 @@ class WorkflowTest {
         assertThat(prepare).doesNotContain("""java -jar "${'$'}artifact""")
         assertThat(prepare).contains("No reusable exact-commit artifact; the full CI workflow will run.")
         assertThat(prepare).doesNotContain("setup-gradle@")
+        // A daemon left running could read the push token from a later step's process environment.
+        assertThat(
+            prepare,
+        ).contains("./gradlew :tooling:cliJar --console=plain --no-daemon -Pkotlin.compiler.execution.strategy=in-process")
+    }
+
+    @Test
+    fun `every workflow denies default token permissions and runs steps with pipefail`() {
+        val workflows = Files.list(repository.resolve(".github/workflows")).use { it.toList() }
+        assertThat(workflows).isNotEmpty()
+        for (path in workflows) {
+            val workflow = Files.readString(path)
+            assertWithMessage(path.fileName.toString()).that(workflow).contains("\npermissions: {}\n")
+            assertWithMessage(path.fileName.toString()).that(workflow).contains("\ndefaults:\n  run:\n")
+            assertWithMessage(path.fileName.toString()).that(workflow).contains("\n    shell: bash\n")
+            assertWithMessage(path.fileName.toString()).that(workflow).doesNotContain("        shell:")
+        }
     }
 
     @Test

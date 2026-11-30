@@ -15,18 +15,24 @@ on:
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: pages
+  group: ${{ github.workflow }}
   cancel-in-progress: false
+
+defaults:
+  run:
+    # Naming bash explicitly adds -o pipefail to every run step.
+    shell: bash
 
 jobs:
   verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,7 +53,8 @@ jobs:
           export MINIMPOS_CHROME
           ./gradlew :website-test:check --continue
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - name: Upload the verified website
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docs
 
@@ -55,12 +62,12 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write # Deploys the verified artifact.
+      id-token: write # Proves the deployment's origin to Pages.
     steps:
       - name: Deploy the verified website
         id: deployment

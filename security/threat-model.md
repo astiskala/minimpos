@@ -1,6 +1,6 @@
 # Mini mPOS threat model
 
-Version: 1.4.0. Updated: 2026-11-27. Method: STRIDE. Local pre-deployment audit context, not a certification.
+Version: 1.5.0. Updated: 2026-11-30. Method: STRIDE. Local pre-deployment audit context, not a certification.
 
 ## 1. System Overview
 
@@ -26,7 +26,7 @@ GitHub CI verifies source and builds unsigned APKs. Only the separate release en
   Stored original payment context must match current credentials before historical financial actions.
 - Build jobs may execute repository code, plugins and dependencies. They must not receive signing secrets.
   Main-only artifact production, exact-checkout checks and successful job dependencies protect promotion.
-- The signing job accepts a trusted CI artifact, verifies commit/version/run/hash facts and signs without Gradle.
+- Release's publish job accepts a trusted CI artifact, verifies commit/version/run/hash facts and signs without Gradle.
 - Release's version push uses a short-lived release GitHub App token from a main-only environment kept apart from
   signing. Only that app bypasses main's pull-request and required-check rules; its push may change only
   `version.properties`. Dependabot automerge runs main's policy, reads pull-request contents as data, merges only
@@ -83,7 +83,9 @@ Recovery reads the original message category and rejects conflicting echoed or r
 after setup/persistence and before each network stage, including a capture following an adjustment. Active recovery,
 link operations, captures and whole multi-leg returns hold setup and history maintenance steady.
 CI retains lint, coverage, architecture, API-level, browser and release-integrity checks. Workflow expressions enter
-shell scripts through environment variables; verified numeric run identities are never shell-evaluated.
+shell scripts through environment variables; verified numeric run identities are never shell-evaluated. Workflows
+grant no default token permissions and fail on any failed pipeline stage. Gradle in Release's prepare job leaves no
+daemon that could read the later push step's token.
 
 High-impact patterns are forged financial replies, unsigned/unverified deployment artifacts and approval bypass.
 Likelihood depends on device, credential or repository compromise and is not quantified by this local review.
@@ -141,3 +143,5 @@ controls remain trusted. Cache writes stay scoped to trusted main builds; forks 
   and cleared with the key; passphrases, passwords and PIN verifiers keep no hint.
 - 1.4.0: Added the release GitHub App's version-only push, the only bypass of main's rules, and the Dependabot
   automerge workflow's patch-only, check-gated merges without release credentials.
+- 1.5.0: Workflows deny default token permissions and run steps with `pipefail`; Release's prepare job runs Gradle
+  without a daemon outliving the build before its push token exists.

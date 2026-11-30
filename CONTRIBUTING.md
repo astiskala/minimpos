@@ -130,7 +130,8 @@ build on pull requests. JVM modules aren't checked by Android Lint for API avail
 reachable Java/Android APIs against minSdk 28 and accepts D8 backports. For example, use the charset-name overload of
 `URLEncoder.encode`, not the API-33 `Charset` overload.
 
-Ordinary CI and Release's direct CI job both use `scripts/ci`. It requires `CI=true`, runs the full
+Ordinary CI and Release's direct CI job both use `scripts/ci`. It requires `CI=true`, runs the Dependabot automerge
+policy's Python unit tests in `.github/` (Python 3.11+, which the runner image provides), then the full
 `qualityGate --continue`, stops on failure, then builds with `./gradlew :app:assembleRelease -PqualityGatePassed=true`
 to skip the build's automatic fatal-only release lint pass. The flag requires `CI=true` and asserts that the gate
 passed for this unchanged checkout; it does not record or verify a previous run. Explicit lint checks remain enabled, and
@@ -392,7 +393,10 @@ committing.
   release at least seven days old; update all four platform checksums together, using release checksum files or
   verified archives (`gh attestation verify`). Dependabot cannot update these binaries.
 - Pin workflow actions by SHA; checkout with `persist-credentials: false`; pass expressions into scripts via `env`.
-  Keep caches out of the signing job and expose its push token only to the push step.
+  Every workflow sets `permissions: {}` and `defaults.run.shell: bash` (which adds `pipefail`). Each job grants only
+  what it needs, with a comment for anything beyond `contents: read`. Name every step except checkout and toolchain
+  setup with an imperative phrase. Keep caches out of the publish job. Expose Release's push token only to the push
+  step; the prepare job's Gradle build leaves no daemon running beside it.
 - For a dead-code audit, build release and inspect `app/build/outputs/mapping/release/usage.txt`. The block before the
   first `androidx.*` entry shows public members production never reaches; review serialization/Room members by hand.
 
@@ -409,8 +413,10 @@ To see configuration-time warnings hidden by a reused configuration cache:
 ### GitHub workflow setup
 
 CI retains every quality check and the R8 build. Release runs that same policy directly without a polling runner;
-both use the tested `scripts/ci` script. Current actionlint and zizmor releases disagree on same-repository reusable
-workflow syntax, so no reusable-workflow call or linter exception is needed.
+both use the tested `scripts/ci` script, and `WorkflowTest` keeps their steps identical. Current actionlint and zizmor
+releases disagree on same-repository `uses:` syntax: zizmor flags `./` and actionlint 1.7.12 rejects GitHub's newer
+`$/`, so both jobs stay inline instead of sharing a reusable workflow or composite action, with no linter exception.
+Revisit a shared local action once a released actionlint accepts `$/`.
 
 - Install a private release GitHub App on this repository only, with Contents read and write. In the
   `release-version-push` environment, allow only the branch `main`. Set `RELEASE_APP_CLIENT_ID` as an environment
@@ -425,7 +431,7 @@ workflow syntax, so no reusable-workflow call or linter exception is needed.
 - Set the repository Actions secret `GRADLE_ENCRYPTION_KEY` to a base64-encoded random 16-byte AES key. The pinned
   `setup-gradle` action needs it to persist encrypted configuration-cache entries. Do not print or commit the key.
   Ordinary build-cache reuse still works without it; forks receive no secrets. Gradle caches remain read-only outside
-  main, and the signing job never restores a cache.
+  main, and the publish job never restores a cache.
 - After deploying `codeql.yml`, switch CodeQL from default setup to advanced setup. Keep the default query suite,
   `actions` and `java-kotlin` analyses, PR/main scans and the weekly scan. The manual Kotlin build compiles every
   production module without APK packaging, D8 or R8. It disables compilation and configuration-cache reuse and
@@ -497,7 +503,7 @@ build, then saves the unsigned APK and tested executable tooling JAR with their 
 run attempt. There is no dispatched duplicate CI or runner waiting for another workflow. Failed or cancelled
 verification blocks publication.
 
-Only successful CI allows the release job to access the signing environment. It runs CI's tooling JAR with Java,
+Only successful CI allows the publish job to access the signing environment. It runs CI's tooling JAR with Java,
 without rebuilding tooling, Gradle plugins or dependency resolution. It verifies the artifact's provenance,
 checksum, application ID and version, signs CI's APK without rebuilding it, checks its signature and alignment, tags
 the verified commit as `vX.Y.Z`, and publishes the APK and notes. The full quality gate runs once, in the direct CI

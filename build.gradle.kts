@@ -285,7 +285,7 @@ val actionlint =
     registerCheck("actionlint", "Lints the GitHub workflows with actionlint, including shellcheck on their scripts.") {
         sources.from(workflows)
         tools.from(actionlintDownload, shellcheckDownload)
-        // No Python scripts run in the workflows.
+        // No step uses `shell: python`; the Dependabot policy's Python file has its own unit tests in scripts/ci.
         command.set(listOf(tool("actionlint"), "-shellcheck", tool("shellcheck"), "-pyflakes="))
     }
 

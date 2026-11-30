@@ -14,12 +14,16 @@ on:
         type: string
         required: true
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: release
+  group: ${{ github.workflow }}
   cancel-in-progress: false
+
+defaults:
+  run:
+    # Naming bash explicitly adds -o pipefail to every run step.
+    shell: bash
 
 jobs:
   prepare:
@@ -29,7 +33,7 @@ jobs:
     environment: release-version-push
     permissions:
       contents: read
-      actions: read
+      actions: read # Finds and downloads reusable exact-commit CI artifacts.
     outputs:
       commit: ${{ steps.version.outputs.commit }}
       name: ${{ steps.version.outputs.name }}
@@ -60,9 +64,10 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Build release tooling without signing credentials
+      - name: Build the release tooling without signing credentials
         if: inputs.bump != 'verify-app'
-        run: ./gradlew :tooling:cliJar --console=plain
+        # No Gradle or Kotlin daemon may outlive the build: later steps of this job hold the release push token.
+        run: ./gradlew :tooling:cliJar --console=plain --no-daemon -Pkotlin.compiler.execution.strategy=in-process
 
       - name: Prepare the version commit
         if: inputs.bump != 'verify-app'
@@ -111,7 +116,8 @@ jobs:
               printf '%s\n' "previous=$previous"
           } >> "$GITHUB_OUTPUT"
           printf '%s\n' "Prepared $name at $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
-      - name: Create repository-scoped release push token
+
+      - name: Create a repository-scoped release push token
         if: inputs.bump != 'resume'
         id: release-app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -171,16 +177,19 @@ jobs:
     if: needs.prepare.outputs.run == '' && inputs.bump != 'verify-app'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
     outputs:
       run: ${{ steps.artifact.outputs.run }}
       attempt: ${{ steps.artifact.outputs.attempt }}
+    # WorkflowTest keeps these steps identical to CI's quality-gate job.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.prepare.outputs.commit }}
           persist-credentials: false
 
-      - name: Verify the checkout
+      - name: Verify the checked-out commit
         env:
           COMMIT: ${{ needs.prepare.outputs.commit }}
         run: test "$(git rev-parse HEAD)" = "$COMMIT"
@@ -194,13 +203,14 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
-      - name: Quality gate and release build
+      - name: Run the quality gate and release build
         run: |
+          # Use the runner image's browser; helper pages themselves make no network requests.
           MINIMPOS_CHROME="$(command -v google-chrome)"
           export MINIMPOS_CHROME
           scripts/ci
 
-      - name: Prepare unsigned release artifact
+      - name: Prepare the unsigned release artifact
         id: artifact
         env:
           COMMIT: ${{ needs.prepare.outputs.commit }}
@@ -217,7 +227,7 @@ jobs:
               printf '%s\n' "attempt=$RUN_ATTEMPT"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Upload unsigned release artifact
+      - name: Upload the unsigned release artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ needs.prepare.outputs.commit }}-${{ github.run_attempt }}
@@ -225,7 +235,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload reports
+      - name: Upload the build reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -235,7 +245,7 @@ jobs:
             */build/test-results/
           retention-days: 14
 
-  release:
+  publish:
     needs: [prepare, ci]
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success' && inputs.bump != 'verify-app' &&
@@ -245,8 +255,8 @@ jobs:
     # Only this job receives signing secrets; no Gradle plugins or dependencies execute here.
     environment: release
     permissions:
-      contents: write
-      actions: read
+      contents: write # Pushes the version tag and publishes the GitHub Release.
+      actions: read # Downloads the exact CI artifact.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -286,7 +296,7 @@ jobs:
           fi
           tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           apk="$RUNNER_TEMP/release-artifact/app-release-unsigned.apk"
-          "$tools/aapt" dump badging "$apk" |
+          "$tools/aapt2" dump badging "$apk" |
               grep -F "package: name='app.minimpos' versionCode='$CODE' versionName='$VERSION'"
           printf '%s' "$RELEASE_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
           printf '%s' "$RELEASE_SIGNING_PROPERTIES" > "$RUNNER_TEMP/signing.properties"
@@ -331,8 +341,8 @@ jobs:
           gh release create "v$VERSION" "$RUNNER_TEMP/minimpos-$VERSION.apk" "$RUNNER_TEMP/minimpos.apk" "$RUNNER_TEMP/update.json" \
               --verify-tag --title "Mini mPOS $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
 
-      - name: Remove signing material
-        if: ${{ always() }}
+      - name: Remove the signing material
+        if: always()
         run: |
           rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/signing.properties" \
               "$RUNNER_TEMP/storePassword" "$RUNNER_TEMP/keyAlias" "$RUNNER_TEMP/keyPassword"

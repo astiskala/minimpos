@@ -39,6 +39,7 @@ import app.minimpos.terminal.transport.ApiKey
 import app.minimpos.terminal.transport.ExternalText
 import app.minimpos.terminal.transport.Fault
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Test
@@ -68,6 +69,7 @@ class SavedCardChargesTest {
     private val sent = mutableListOf<Pair<CardChargeRequest, String>>()
     private var answers = ArrayDeque<CardChargeResult>()
     private var failure: RuntimeException? = null
+    private var held: CompletableDeferred<Unit>? = null
     private val cards =
         object : SavedCardApi {
             override suspend fun list(shopperReference: String) =
@@ -77,6 +79,7 @@ class SavedCardChargesTest {
                 request: CardChargeRequest,
                 idempotencyKey: String,
             ): CardChargeResult {
+                held?.await()
                 failure?.let { throw it }
                 sent += request to idempotencyKey
                 return answers.removeFirst()
@@ -161,8 +164,11 @@ class SavedCardChargesTest {
     @Test
     fun `a second start while charging stores and sends nothing`() {
         answers += CardChargeResult.Authorised("PSP9")
+        // Holds the first charge at Adyen: on the background dispatcher it could otherwise finish before the second start.
+        val answer = CompletableDeferred<Unit>().also { held = it }
         val first = checkNotNull(charges.start(start()))
         assertThat(charges.start(start())).isNull()
+        answer.complete(Unit)
         await { charges.state.first { it == TransactionState.Finished(first) } }
         assertThat(sent).hasSize(1)
         assertThat(await { container.sales.get("sale-2") }).isNull()

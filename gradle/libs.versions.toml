@@ -9,7 +9,7 @@ ktlint = "1.8.0"
 detekt = "2.0.0-alpha.6"
 composeRules = "0.6.8"
 # Only used to check KDoc: every module's check fails when a [link] does not resolve.
-dokka = "2.2.0"
+dokka = "2.3.0"
 # Mutation testing (./gradlew mutationTest); not part of the quality gate.
 pitest = "1.19.0"
 

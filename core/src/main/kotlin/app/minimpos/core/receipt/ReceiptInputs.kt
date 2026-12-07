@@ -241,14 +241,14 @@ sealed interface TipLines {
  * @property name the item name.
  * @property quantity the number of units; a quantity line is added when it is not one.
  * @property unitPrice the price of one unit, shown on the quantity line.
- * @property gross the tax-inclusive amount for the whole line, shown next to the name.
+ * @property lineAmount the amount shown next to the name: net on tax-exclusive sales, gross on inclusive sales and refunds.
  * @property taxRateMilliPercent Applied rate in thousandths of a percent; 0 for items with no tax.
  */
 data class ReceiptItem(
     val name: String,
     val quantity: Int,
     val unitPrice: Long,
-    val gross: Long,
+    val lineAmount: Long,
     val taxRateMilliPercent: Int = 0,
 )
 
@@ -418,12 +418,12 @@ fun AppliedTax.label(): String = if ('%' in name) name else "$name ${TaxRates.fo
  * One amount line on a stored-value receipt.
  *
  * @property label What it is, already localized, such as the value loaded or the cash handed over.
- * @property amountMinor In minor units of the receipt's currency.
+ * @property amountMinor In minor units of the receipt's currency; null when the terminal did not establish an amount.
  * @property bold Whether it is the receipt's main amount.
  */
 data class GiftCardReceiptLine(
     val label: String,
-    val amountMinor: Long,
+    val amountMinor: Long?,
     val bold: Boolean = false,
 )
 

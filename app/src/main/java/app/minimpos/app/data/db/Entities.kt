@@ -191,6 +191,7 @@ enum class SaleStatus {
         ), Index("poiTransactionId"), Index(value = ["processedAt", "id"]), Index(value = ["captureProcessedAt", "id"]),
         Index(value = ["captureStartedAt", "id"]), Index(value = ["paymentBrand", "paymentMethodVariant", "requestedWallet"]),
         Index(value = ["shopperReference", "createdAt", "id"]),
+        Index(value = ["cashHandedOverAt", "id"]),
     ],
 )
 data class SaleEntity(
@@ -1062,14 +1063,14 @@ data class GiftCardOperationEntity(
     val customerReceiptJson: String? = null,
     val cashierReceiptJson: String? = null,
 ) {
-    /**
-     * What it moved, in minor units: a cash-out needs a reported amount within its request; other confirmed stages use
-     * the approved amount or what was requested/recorded. Zero before success or for an unknown/inconsistent cash-out.
-     */
-    val movedMinor: Long get() =
+    /** Confirmed movement in minor units, or null before success and for an unreported or inconsistent cash-out. */
+    val confirmedMovedMinor: Long? get() =
         when {
-            status != GiftCardStatus.SUCCEEDED -> 0
-            stage == GiftCardStage.CASH_OUT -> approvedMinor?.takeIf { it in 0..amountMinor } ?: 0
+            status != GiftCardStatus.SUCCEEDED -> null
+            stage == GiftCardStage.CASH_OUT -> approvedMinor?.takeIf { it in 0..amountMinor }
             else -> approvedMinor ?: amountMinor
         }
+
+    /** Contribution to totals in minor units; a stage without confirmed movement contributes nothing. */
+    val movedMinor: Long get() = confirmedMovedMinor ?: 0
 }

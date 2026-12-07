@@ -53,7 +53,7 @@ class HistoryBatchAccountingTest {
                         .totals.salesMinor
                         .getValue("AUD"),
                 ).isEqualTo(100)
-                assertThat(older).isFalse()
+                assertThat(older).isNull()
                 // One row batch and one whole-day summary batch, rather than one calculation per candidate timestamp.
                 assertThat(calls).isEqualTo(2)
             }

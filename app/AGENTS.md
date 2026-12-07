@@ -31,6 +31,7 @@ Starred rules below are enforced by the `*ArchitectureTest` classes in `app/src/
   defines captured statuses. `StoredPayment.actions` owns allowed actions and is checked by capture operations too.
   `SaleEntity.issues` is the one issue reading; screens get whole days from `HistoryAccounting.days`.
   `saleResultNext` is the one reading of what a result screen offers next, payment links included.
+  `HistoryPages` selects the next cursor from the accepted activity keys; the list never reconstructs it.
 - \* Screens and receipts read what paid a stored sale or tender through the stored payment (`cardText`,
   `offlineApproval`), never its stored masked card number or offline-mode string.
 - \* Decision rules stay pure: Checkout, Cashback, UnreferencedRefunds, PaymentLinkRequests, SaleEvent, TenderBalance,
@@ -112,6 +113,7 @@ Starred rules below are enforced by the `*ArchitectureTest` classes in `app/src/
   Card cashback handovers also belong to `CashTenders`; approval never implies physical cash handover.
   Gift-card value changes, repairs, handovers and balance inquiries follow their configured Manager permissions.
   Redemption follows the sale permission. Never store gift-card numbers or PINs.
+  History and receipts use `GiftCardActivity.mainStage`; an undo does not replace the load's reference.
 - \* Unreferenced refunds start only through `StoredPaymentActions.refundWithoutReceipt`, which rechecks
   `UnreferencedRefunds` readiness (verified store country, explicit enablement, local limit); the gateway checks the
   confirmed configuration again at send and `TransactionLifecycle` the configured Manager permission. They are
@@ -154,6 +156,7 @@ Starred rules below are enforced by the `*ArchitectureTest` classes in `app/src/
 - \* Which card features each tender keeps of a checkout is one table, `Tender.carries`: every tender start leaves the
   rest out through `PaymentStart.carrying`, and `Checkout.ceremony` confirms what that drops. Only the checkout (and
   the session completing its revision) copies a `PaymentStart`.
+  The token offer and charge start both follow `Checkout.offersSavedCard`; lookup freshness is separate.
 - \* What a card payment was confirmed under (its card features, audio-guided terminal, verified store, cash and
   unreferenced-refund configuration) travels whole as `PaymentConfirmations` from its book to `TerminalGateway.pay`,
   which alone opens it and checks it together with the features its request carries.

@@ -58,7 +58,7 @@ class MealVoucherSchemaTest {
                     val product = db.catalogDao().productsOnce().single()
                     assertThat(product.name).isEqualTo("Salade")
                     assertThat(product.mealVoucherEligible).isFalse()
-                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(24)
+                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(CURRENT_SCHEMA)
                 }
             }
         } finally {
@@ -68,7 +68,7 @@ class MealVoucherSchemaTest {
 
     @Test
     fun `the current schema stores voucher eligibility and tender facts`() {
-        val schema = schemaJson(24)
+        val schema = schemaJson(CURRENT_SCHEMA)
         val tables =
             (0..<schema.getJSONArray("entities").length())
                 .map { schema.getJSONArray("entities").getJSONObject(it) }

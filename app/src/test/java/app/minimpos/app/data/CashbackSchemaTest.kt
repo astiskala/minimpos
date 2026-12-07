@@ -15,7 +15,7 @@ import kotlin.uuid.Uuid
 @RunWith(RobolectricTestRunner::class)
 class CashbackSchemaTest {
     @Test
-    fun `current schema retains unknown voucher and gift operations without inventing cash handovers`() {
+    fun `version 24 upgrades index recorded handovers and preserve unfinished operations`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "cashback-current-${Uuid.random()}"
         createSchemaDatabase(context, name, 24)
@@ -24,6 +24,11 @@ class CashbackSchemaTest {
                 "INSERT INTO sales (id, createdAt, currency, taxMode, netMinor, taxMinor, totalMinor, status, merchantReference, " +
                     "tokenizationRequested, signatureRequired, refundedMinor, adjustmentPending) VALUES " +
                     "('s24', 100, 'EUR', 'INCLUSIVE', 1000, 0, 1000, 'UNKNOWN', 'MP-24', 0, 0, 0, 0)",
+            )
+            raw.execSQL(
+                "INSERT INTO sales (id, createdAt, currency, taxMode, netMinor, taxMinor, totalMinor, status, merchantReference, " +
+                    "tokenizationRequested, signatureRequired, refundedMinor, adjustmentPending, cashBackMinor, cashHandedOverAt) VALUES " +
+                    "('handed', 100, 'EUR', 'INCLUSIVE', 1000, 0, 1000, 'APPROVED', 'MP-H', 0, 0, 0, 0, 200, 300)",
             )
             raw.execSQL(
                 "INSERT INTO sale_tenders (id, saleId, sequence, requestedMinor, status, createdAt, kind, serviceId, mealVoucher) " +
@@ -52,7 +57,12 @@ class CashbackSchemaTest {
                     assertThat(record.tenders.single().requestedCashBackMinor).isNull()
                     assertThat(db.giftCardDao().stage("g24")?.serviceId).isEqualTo("GIFT24")
                     assertThat(db.giftCardDao().stage("h24")?.status).isEqualTo(GiftCardStatus.AWAITING)
-                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(24)
+                    val handover = db.saleDao().historyKeys(400, "", 200, 10).single()
+                    assertThat(handover.id).isEqualTo("handed")
+                    assertThat(handover.at).isEqualTo(300)
+                    val handed = checkNotNull(db.saleDao().sale(handover.id))
+                    assertThat(handed.sale.cashBackMinor).isEqualTo(200)
+                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(CURRENT_SCHEMA)
                 }
             }
         } finally {

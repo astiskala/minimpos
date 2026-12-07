@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -24,10 +25,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -239,7 +242,21 @@ class TransferScreensTest {
         compose.onNodeWithTag("transferCodeInput").performTextReplacement(code.lowercase())
         compose.onNodeWithTag("import").performClick()
         waitForTag("importDone")
-        compose.onNodeWithText("Shared key passphrase").assertIsDisplayed()
+        val summarySizes =
+            listOf("Settings", "Imported", "Passwords and keys", "Shared key passphrase").map { text ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                compose
+                    .onNodeWithText(text)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                val layout = layouts.single()
+                assertThat((0..<layout.lineCount).any(layout::isLineEllipsized)).isFalse()
+                layouts
+                    .single()
+                    .layoutInput.style.fontSize
+            }
+        assertThat(summarySizes.distinct()).hasSize(1)
         compose.onNodeWithTag("importFinished").assertIsDisplayed()
         compose.awaitCondition("Applying the settings") { container.settingsState.value.receipt.businessName == "Corner Cafe" }
         assertThat(container.settingsState.value.receipt.footer).isEqualTo("Ta!")

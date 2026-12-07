@@ -432,7 +432,7 @@ class ReceiptDelivery(
                 canShare = share,
                 share =
                     documents?.takeIf { share }?.let { (activity, receipt) ->
-                        val main = activity.change ?: activity.stages.first()
+                        val main = activity.mainStage
                         SharedReceipt(receipt, main.merchantReference, main.movedMinor, activity.currency)
                     },
             )
@@ -451,8 +451,7 @@ class ReceiptDelivery(
     ): ActionResult {
         val activity = records.giftCards?.activity(groupId) ?: return ActionResult.Missing
         val document = withContext(cpu) { receipts.giftCard(activity, settings.current().receipt, logos?.current()) }
-        val main = activity.change ?: activity.stages.first()
-        return emailer.send(to, document, main.merchantReference, ReceiptKind.GIFT_CARD)
+        return emailer.send(to, document, activity.mainStage.merchantReference, ReceiptKind.GIFT_CARD)
     }
 
     /** Releases unclaimed automatic deliveries after confirmed complete history deletion. */

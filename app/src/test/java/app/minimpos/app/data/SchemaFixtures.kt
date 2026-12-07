@@ -7,6 +7,9 @@ import app.minimpos.app.data.db.AppDatabase
 import org.json.JSONObject
 import java.io.File
 
+/** Version to which every released fixture must migrate. */
+internal const val CURRENT_SCHEMA = 25
+
 /** The `database` object of the Room schema the build exported for [version]. */
 internal fun schemaJson(version: Int): JSONObject =
     listOf("schemas", "app/schemas")
@@ -57,6 +60,7 @@ internal fun <T> withMigratedDatabase(
                 AppDatabase.MIGRATION_14_15,
                 AppDatabase.MIGRATION_15_16,
                 AppDatabase.MIGRATION_16_24,
+                AppDatabase.MIGRATION_24_25,
             ).allowMainThreadQueries()
             .build()
     try {

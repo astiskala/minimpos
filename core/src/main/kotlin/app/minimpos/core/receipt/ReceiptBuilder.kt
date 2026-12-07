@@ -135,7 +135,7 @@ class ReceiptBuilder(
                 } else {
                     item.name
                 }
-            out += Row(name, money.format(item.gross))
+            out += Row(name, money.format(item.lineAmount))
             if (item.quantity != 1) {
                 out += Text(labels.quantityFormat.format(money.locale, item.quantity, money.format(item.unitPrice)))
             }
@@ -329,7 +329,9 @@ class ReceiptBuilder(
         if (options.showReferences) out += Row(labels.reference, receipt.reference)
         receipt.card?.let { out += Row(labels.giftCard, it) }
         out += Divider
-        receipt.lines.forEach { out += Row(it.label, money.format(it.amountMinor), if (it.bold) TextStyle.BOLD else TextStyle.NORMAL) }
+        receipt.lines.forEach {
+            out += Row(it.label, it.amountMinor?.let(money::format) ?: labels.unreported, if (it.bold) TextStyle.BOLD else TextStyle.NORMAL)
+        }
         receipt.balanceMinor?.let { out += Row(labels.balance, money.format(it)) }
         receipt.standingNote?.let { note(out, it, blankBefore = true) }
         receipt.cardReceipts.forEach { cardReceipt(out, it) }

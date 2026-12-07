@@ -279,6 +279,9 @@ data class Checkout(
     /** Whether a chosen feature only the terminal card payment carries rules out every other tender. */
     private val terminalOnly: Boolean get() = selectedFeatures.any { it.onlyOnTerminal }
 
+    /** Whether this checkout permits a saved-card tender, independently of lookup, approval and entered-field validation. */
+    val offersSavedCard: Boolean get() = !terminalOnly && !preAuthorisation
+
     /** What [tender] leaves out of this sale that the shopper would be offered: its tip and donation invitation, when chosen. */
     private fun dropped(tender: Tender): Set<DroppedOption> {
         val left = chosenFeatures - tender.carries
@@ -518,7 +521,7 @@ data class Checkout(
         zone: ZoneId,
         fromCheckout: Boolean = false,
     ): SavedCardStart? {
-        if (terminalOnly || preAuthorisation) return null
+        if (!offersSavedCard) return null
         if (shopperReference == null || !card.supports(TokenizationRequest.recurringProcessingModel.value)) return null
         val start = paymentStart(now, zone)?.forSavedCard() ?: return null
         return SavedCardStart(start, card, fromCheckout = fromCheckout)

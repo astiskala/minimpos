@@ -567,11 +567,10 @@ private fun TransferSummary(
             LabeledValue(stringResource(R.string.transfer_currency), catalogue.currencyCode)
         }
         LabeledValue(stringResource(R.string.transfer_part_settings), if (settings) stringResource(R.string.transfer_included) else none)
-        if (secretDetails != null) {
-            TransferDetail(stringResource(R.string.transfer_part_secrets), secretDetails)
-        } else {
-            LabeledValue(stringResource(R.string.transfer_part_secrets), if (secrets) stringResource(R.string.transfer_included) else none)
-        }
+        LabeledValue(
+            stringResource(R.string.transfer_part_secrets),
+            secretDetails ?: if (secrets) stringResource(R.string.transfer_included) else none,
+        )
         logo?.let {
             LabeledValue(stringResource(R.string.transfer_part_logo), stringResource(R.string.transfer_included))
             ReceiptLogoPreview(it, Modifier.fillMaxWidth().padding(Spacing.Small))
@@ -894,22 +893,10 @@ private fun ImportDone(
                     stringResource(R.string.transfer_imported),
                 )
             }
-            val secrets = secretNames(result.secrets)
-            secrets?.let { TransferDetail(stringResource(R.string.transfer_part_secrets), it) }
+            LabeledValue(stringResource(R.string.transfer_part_secrets), secretNames(result.secrets))
         }
         if (result.businessWarning) ActionMessage(stringResource(R.string.transfer_business_failed), isError = true)
         if (result.paymentsAppChecked) OutcomeNote(stringResource(R.string.transfer_tap_checked))
-    }
-}
-
-@Composable
-private fun TransferDetail(
-    label: String,
-    value: String,
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.XSmall)) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, modifier = Modifier.fillMaxWidth())
     }
 }
 

@@ -670,7 +670,7 @@ private fun Outcome(
     activity: GiftCardActivity,
     money: MoneyFormatter,
 ) {
-    val main = activity.change ?: activity.funding ?: activity.stages.first()
+    val main = activity.mainStage
     val (kind, title) =
         when {
             activity.unresolved -> StatusKind.WARNING to R.string.gift_card_outcome_unresolved
@@ -718,11 +718,15 @@ private fun ColumnScope.Stages(
         activity.stages.forEach { stage ->
             LabeledValue(
                 "${stringResource(giftCardStageLabel(stage.stage))} · ${stringResource(statusLabel(stage.status))}",
-                money.format(if (stage.status == GiftCardStatus.SUCCEEDED) stage.movedMinor else stage.amountMinor),
+                if (stage.status == GiftCardStatus.SUCCEEDED) {
+                    stage.confirmedMovedMinor?.let(money::format) ?: stringResource(R.string.surcharge_unknown)
+                } else {
+                    money.format(stage.amountMinor)
+                },
             )
             if (stage.status != GiftCardStatus.SUCCEEDED) stage.outcomeNote?.let { OutcomeNote(it) }
         }
-        LabeledValue(stringResource(R.string.receipt_reference), (activity.change ?: activity.stages.first()).merchantReference)
+        LabeledValue(stringResource(R.string.receipt_reference), activity.mainStage.merchantReference)
     }
 }
 
@@ -894,7 +898,7 @@ private fun activityLine(
     activity: GiftCardActivity,
     money: MoneyFormatter,
 ): String {
-    val main = activity.change ?: activity.funding ?: activity.stages.first()
+    val main = activity.mainStage
     return listOfNotNull(
         stringResource(giftCardStageLabel(activity.kind)),
         activity.cardLastFour?.let { "**** $it" },

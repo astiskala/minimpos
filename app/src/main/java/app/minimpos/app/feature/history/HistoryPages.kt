@@ -21,14 +21,14 @@ internal class HistoryPages(
     private var cachedFor: Pair<Any, ZoneId>? = null
     private val summaries = linkedMapOf<LocalDate, DayTotals>()
 
-    /** Reads up to 100 entries across seven matching dates, preserving global search and complete filtered-day totals. */
+    /** Reads up to 100 entries across seven matching dates, with whole-day totals and the next cursor, if more match. */
     suspend fun read(
         before: HistoryKey?,
         filter: HistoryFilter,
         search: HistorySearch,
         zone: ZoneId,
         cacheToken: Any = Any(),
-    ): Pair<List<HistoryDay>, Boolean> {
+    ): Pair<List<HistoryDay>, HistoryKey?> {
         val identity = cacheToken to zone
         if (cachedFor != identity) {
             summaries.clear()
@@ -37,6 +37,7 @@ internal class HistoryPages(
         val rows = mutableListOf<HistoryDay>()
         val dates = mutableSetOf<LocalDate>()
         var cursor = before
+        var lastMatch: HistoryKey? = null
         var older = false
         while (true) {
             val batch = history.page(cursor)
@@ -49,6 +50,7 @@ internal class HistoryPages(
                     break
                 }
                 if (day != null) {
+                    lastMatch = key
                     rows += day
                     dates += day.date
                 }
@@ -66,7 +68,7 @@ internal class HistoryPages(
                     entries.flatMap { it.times.entries }.associate { it.toPair() },
                 )
             }
-        return days to older
+        return days to lastMatch.takeIf { older }
     }
 
     private suspend fun cachedSummary(

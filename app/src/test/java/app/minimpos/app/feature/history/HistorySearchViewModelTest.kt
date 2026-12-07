@@ -214,6 +214,47 @@ class HistorySearchViewModelTest {
         }
 
     @Test
+    fun `cash handovers page on their recording day and agree with the daily report`() =
+        runTest(dispatcher) {
+            val monday = Instant.parse("2026-10-05T12:00:00Z").toEpochMilli()
+            val tuesday = monday + 86_400_000
+            val approved =
+                sale("same", 1000, "visa", "visa").copy(
+                    createdAt = monday,
+                    processedAt = monday,
+                    requestedCashBackMinor = 500,
+                    cashBackMinor = 500,
+                    terminalPaidMinor = 1500,
+                    cashHandedOverAt = monday + 1,
+                )
+            val records =
+                listOf(approved, approved.copy(id = "next", cashHandedOverAt = tuesday)) +
+                    List(99) { sale("newer-$it", 100, "visa", "visa").copy(createdAt = tuesday + 1) }
+            records.forEach { db.saleDao().insert(it) }
+            val vm = HistoryViewModel(env.container.history, zone = { ZoneOffset.UTC }).also(viewModels::add)
+            val first = vm.state.first { it.loaded }
+            val latest = first.days.single()
+            assertThat(latest.items.last().id).isEqualTo("next")
+            assertThat(first.hasOlder).isTrue()
+            vm.older()
+            val earlier =
+                vm.state
+                    .first { it.hasNewer }
+                    .days
+                    .single()
+            assertThat(earlier.items.map { it.id }).containsExactly("same", "next").inOrder()
+            for (day in listOf(latest, earlier)) {
+                val report = HistoryAccounting.report(records.map { HistoryItem.Sale(it) }, day.date, ZoneOffset.UTC, tuesday)
+                assertThat(day.totals.currencies).isEqualTo(report.sections.single().totals)
+                assertThat(
+                    day.totals.currencies
+                        .getValue("AUD")
+                        .cashHandedOverMinor,
+                ).isEqualTo(500)
+            }
+        }
+
+    @Test
     fun `capture-only processing day links to original sale without moving original hold`() =
         runTest(dispatcher) {
             val monday = Instant.parse("2026-10-05T12:00:00Z").toEpochMilli()

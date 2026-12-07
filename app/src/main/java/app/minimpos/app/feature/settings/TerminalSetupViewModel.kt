@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
  * @property keyRolesOffer Roles the API key lacks that it could be given, from [KeyAssistViewModel]; null otherwise.
  * @property keyRolesAdded Whether [KeyAssistViewModel] confirmed the latest addition of roles.
  * @property tapToPay The latest setup or removal of Tap to Pay.
+ * @property reboardRequired Whether ordinary boarding found no matching registration at the selected destination.
  * @property apiKeyStored Whether the API key given to the latest search was stored (so the field can be cleared).
  * @property manualDetails Whether optional details need manual entry.
  * @property revision Completed discovery imports, used to refresh field editing state.
@@ -63,6 +64,7 @@ data class TerminalSetupActions(
     val keyRolesOffer: KeyRolesOffer? = null,
     val keyRolesAdded: Boolean = false,
     val tapToPay: ActionState = ActionState(),
+    val reboardRequired: Boolean = false,
     val apiKeyStored: Boolean = false,
     val manualDetails: Boolean = false,
     val revision: Int = 0,
@@ -338,8 +340,9 @@ class TerminalSetupViewModel(
         if (actions.value.tapToPay.running) return
         actions.update { it.copy(tapToPay = ActionState(running = true)) }
         launchWrite({
+            val outcome = persisting { action() }
             val result =
-                when (val outcome = persisting { action() }) {
+                when (outcome) {
                     is TapToPayOutcome.Boarded -> {
                         // Registration does not change editable key/account fields or discard unsaved secret drafts.
                         ActionState(outcome = ActionOutcome.TapToPayReady(outcome.installationId), done = true)
@@ -357,7 +360,12 @@ class TerminalSetupViewModel(
                         ActionState(outcome = ActionOutcome.Failed(outcome.failure), isError = true)
                     }
                 }
-            actions.update { it.copy(tapToPay = result) }
+            actions.update {
+                it.copy(
+                    tapToPay = result,
+                    reboardRequired = outcome.boardingRequired,
+                )
+            }
         })
     }
 }

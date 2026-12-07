@@ -202,6 +202,7 @@ class AutomaticSetupUiTest {
                 (vm.state.value as? ImportUiState.Ready)?.setUpAgain == true
             }
             waitForTag("reboardTapToPay")
+            compose.onNodeWithTag("import").assertDoesNotExist()
         } else if (!succeeds) {
             compose.awaitCondition("Rejected candidate remains editable") { (vm.state.value as? ImportUiState.Ready)?.outcome != null }
         } else {

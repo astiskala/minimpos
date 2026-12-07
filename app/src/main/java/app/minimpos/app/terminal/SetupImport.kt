@@ -384,7 +384,7 @@ class SetupImport internal constructor(
 
             is TapToPayOutcome.NotSetUp -> {
                 Step.Halted(
-                    if (result.problem == SetupProblem.PAYMENTS_APP_NOT_BOARDED) {
+                    if (result.boardingRequired) {
                         SetupImportOutcome.BoardingRequired
                     } else {
                         SetupImportOutcome.Failed(result.problem, incomplete = true)

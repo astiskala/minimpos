@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -97,7 +96,6 @@ import app.minimpos.app.ui.components.PrimaryButton
 import app.minimpos.app.ui.components.ProcessingContent
 import app.minimpos.app.ui.components.QrImage
 import app.minimpos.app.ui.components.ReceiptLogoPreview
-import app.minimpos.app.ui.components.SecondaryButton
 import app.minimpos.app.ui.components.SharedKeyDialog
 import app.minimpos.app.ui.components.StatusBadge
 import app.minimpos.app.ui.components.StatusKind
@@ -485,27 +483,21 @@ private fun ImportBottomBar(
     when (state) {
         is ImportUiState.Ready -> {
             val replaces = state.received.catalogue != null && state.mode == ImportMode.REPLACE
+            val again = state.boardingRequired && state.setUpAgain
             BottomActions {
                 PrimaryButton(
                     stringResource(
                         when {
                             state.keyPending -> R.string.settings_shared_key_check_again
+                            again -> R.string.settings_set_up_again
                             state.boardingRequired -> R.string.settings_set_up_tap_to_pay
                             else -> R.string.transfer_verify
                         },
                     ),
-                    { if (state.boardingRequired && !replaces) onBoard(false) else onImport(replaces, false) },
+                    { if (state.boardingRequired && !replaces) onBoard(again) else onImport(replaces, again) },
                     enabled = state.received.accepts(state.code),
-                    modifier = Modifier.testTag("import"),
+                    modifier = Modifier.testTag(if (again) "reboardTapToPay" else "import"),
                 )
-                if (state.boardingRequired && state.setUpAgain) {
-                    SecondaryButton(
-                        stringResource(R.string.settings_set_up_again),
-                        { if (replaces) onImport(true, true) else onBoard(true) },
-                        Modifier.testTag("reboardTapToPay"),
-                        icon = Icons.Default.Refresh,
-                    )
-                }
             }
         }
 

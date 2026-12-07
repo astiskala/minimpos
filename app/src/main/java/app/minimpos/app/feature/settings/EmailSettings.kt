@@ -25,9 +25,9 @@ import app.minimpos.app.data.settings.ShopperReferenceSource
 import app.minimpos.app.feature.GatedButton
 import app.minimpos.app.feature.OutcomeDialog
 import app.minimpos.app.feature.text
+import app.minimpos.app.ui.components.EmailAddressDialog
 import app.minimpos.app.ui.components.LocalAppContainer
 import app.minimpos.app.ui.components.SectionHeader
-import app.minimpos.app.ui.components.TextInputDialog
 import app.minimpos.core.shopper.ShopperReferences
 
 /** Email collection and automatic receipts alongside their SMTP delivery setup and test action. */
@@ -66,13 +66,9 @@ internal fun ColumnScope.EmailSection(
     }
     OutcomeDialog(R.string.settings_send_test, actions.email, "testEmailResult") { events.onTestResultDismiss(SettingsResult.EMAIL) }
     if (askRecipient) {
-        TextInputDialog(
+        EmailAddressDialog(
             title = stringResource(R.string.settings_send_test),
-            label = stringResource(R.string.checkout_email),
-            confirmLabel = stringResource(R.string.action_send),
-            keyboardType = KeyboardType.Email,
-            validate = ShopperReferences::isValidEmail,
-            onConfirm = {
+            onSend = {
                 askRecipient = false
                 events.onTestEmailSend(it)
             },

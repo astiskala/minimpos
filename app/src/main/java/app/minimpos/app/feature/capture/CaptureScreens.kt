@@ -305,7 +305,7 @@ private fun CaptureConfirmDialog(
 
 /**
  * A screen of [content] above a cash-register keypad that types into the entry through [onEntry]. On compact screens
- * the keypad fills the height left, so nothing scrolls; elsewhere the whole column scrolls.
+ * the keypad fills the height left and scrolls if needed; elsewhere the whole column scrolls.
  */
 @Composable
 private fun KeypadColumn(

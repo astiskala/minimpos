@@ -528,7 +528,7 @@ tiles already in the cart use `primary-container` with a 1 dp `primary` border. 
 
 ### Dialogs
 
-`ConfirmDialog`, `ResultDialog`, `InfoDialog`, `TextInputDialog`, `ActionOptionsDialog`, `EmailReceiptDialog` and
+`ConfirmDialog`, `ResultDialog`, `InfoDialog`, `ActionOptionsDialog`, `EmailAddressDialog` and
 `SharedKeyDialog` wrap Material `AlertDialog`. Result dialogs show a 40 dp `StatusBadge`. Dialog buttons are shared
 `CompactTertiaryButton` slots, retaining destructive and disabled states. Dialog surfaces use `xl` and
 `surface-container-high` (white), so inner cards and notices keep their grey; inner cards retain `md`. Dialogs
@@ -554,8 +554,8 @@ row. A saved secret's "Set" and "Not set" stay green and red because they are st
 ### Keypad and amounts
 
 `Keypad` / `NumericKeypad`: `FilledTonalButton` keys, `md` shape, `keyHeight`, `keySpacing` gap, digits in
-`headline-sm`. Compact screens use the full-screen keypad so the primary action stays in view. PIN entry uses 16 dp
-dots.
+`headline-sm`. On compact screens the numeric keypad shares the remaining height. If the keys or their scaled labels
+need more room, the keys scroll and the primary action stays in view. PIN entry uses 16 dp dots.
 
 ### Status, empty and loading states
 

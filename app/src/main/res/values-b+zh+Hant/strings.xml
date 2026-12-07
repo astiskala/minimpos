@@ -52,7 +52,7 @@
   <string name="action_pause">暫停</string>
   <string name="action_play">播放</string>
   <string name="action_previous">上一步</string>
-  <string name="action_remove">移除</string>
+  <string name="action_remove_item">移除%1$s</string>
   <string name="action_save">儲存</string>
   <string name="action_send">發送</string>
 

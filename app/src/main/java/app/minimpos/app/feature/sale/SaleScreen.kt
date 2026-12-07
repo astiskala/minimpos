@@ -406,12 +406,13 @@ private fun CartSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.padding(bottom = dimens.screenPadding)) {
             SheetTitle(stringResource(R.string.sale_cart))
-            CartList(state.cart.lines, money, onQuantity, onRemove, Modifier.heightIn(max = 420.dp))
+            CartList(state.cart.lines, money, onQuantity, onRemove, Modifier.weight(1f, fill = false).heightIn(max = 420.dp))
             Box(Modifier.padding(horizontal = dimens.screenPadding)) {
                 PrimaryButton(
                     text = stringResource(R.string.sale_charge, money.format(state.totals.amounts.gross)),
                     enabled = !state.totals.isEmpty,
                     onClick = onCharge,
+                    modifier = Modifier.testTag("cartCharge"),
                 )
             }
         }
@@ -641,7 +642,7 @@ private fun CartList(
                 }
                 QuantityStepper(line.quantity, line.name, onChange = { onQuantity(line.key, it) })
                 IconButton(onClick = { onRemove(line.key) }) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.action_remove))
+                    Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.action_remove_item, line.name))
                 }
             }
             HorizontalDivider()
@@ -669,7 +670,7 @@ private fun CustomItemDialog(
     val defaultName = stringResource(R.string.sale_custom_default_name)
     val dimens = LocalDimens.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        // On small screens the keypad takes the whole screen, its keys sharing whatever height is left, so nothing scrolls.
+        // On small screens only the keys scroll if needed; Add stays below them.
         Surface(
             shape = if (dimens.compact) RectangleShape else MaterialTheme.shapes.large,
             modifier = if (dimens.compact) Modifier.fillMaxSize() else Modifier.fillMaxWidth().padding(Spacing.Large),

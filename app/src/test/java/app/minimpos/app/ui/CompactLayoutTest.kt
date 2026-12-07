@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -42,8 +45,10 @@ import app.minimpos.app.feature.sale.ProductBrowser
 import app.minimpos.app.feature.sale.SaleUiState
 import app.minimpos.app.feature.settings.BusinessReviewScreen
 import app.minimpos.app.terminal.ReceiptBusiness
+import app.minimpos.app.ui.components.EmptyState
 import app.minimpos.app.ui.components.LocalAppContainer
 import app.minimpos.app.ui.components.ReceiptPreview
+import app.minimpos.app.ui.components.SecondaryButton
 import app.minimpos.app.ui.components.rememberSearchControl
 import app.minimpos.app.ui.theme.MiniMposTheme
 import app.minimpos.core.money.CurrencySpec
@@ -206,6 +211,34 @@ class CompactLayoutTest {
     @Test
     @Config(qualifiers = "fr-rFR-w320dp-h460dp-hdpi")
     fun `French products adapt to large text`() = productsFit(fontScale = 1.5f)
+
+    @Test
+    @Config(qualifiers = "fr-rFR-w320dp-h460dp-hdpi")
+    fun `no-match recovery stays reachable below history filters and the keyboard`() {
+        var cleared = false
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
+                MiniMposTheme {
+                    Column(Modifier.height(140.dp)) {
+                        EmptyState(
+                            Icons.Default.SearchOff,
+                            stringResource(R.string.history_no_match),
+                            stringResource(R.string.history_no_match_hint),
+                        ) {
+                            SecondaryButton(stringResource(R.string.history_show_all), { cleared = true }, Modifier.testTag("showAll"))
+                        }
+                    }
+                }
+            }
+        }
+        compose
+            .onNodeWithTag("showAll")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertThat(cleared).isTrue()
+        assertTextFits()
+    }
 
     @Test
     fun `compact product tiles are as tall as two name lines and the price need`() = productTilesAreTight(64.67f)

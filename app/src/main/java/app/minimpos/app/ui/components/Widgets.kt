@@ -5,16 +5,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material3.ButtonDefaults
@@ -38,6 +42,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -162,7 +167,7 @@ const val KEY_BACKSPACE = "<"
  * A 3-column keypad of [keys] (read row by row), each tagged `<tagPrefix>_<key>`. [keyContent] draws a key: by default
  * [KEY_BACKSPACE] as the backspace icon and any other key as its text. Only keys [enabled] accepts can be pressed.
  * With [fill] the keys share the height the keypad is given (e.g. through a weight) instead of having the theme's key
- * height.
+ * height. If that would squeeze the keys, they retain their touch targets and scroll instead.
  */
 @Composable
 fun Keypad(
@@ -175,27 +180,43 @@ fun Keypad(
     keyContent: @Composable (key: String) -> Unit = { KeyLabel(it) },
 ) {
     val dimens = LocalDimens.current
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dimens.keySpacing)) {
-        keys.chunked(KEYPAD_COLUMNS).forEach { row ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(dimens.keySpacing),
-                modifier = if (fill) Modifier.weight(1f) else Modifier,
-            ) {
-                row.forEach { key ->
-                    FilledTonalButton(
-                        onClick = { onKey(key) },
-                        enabled = enabled(key),
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .then(if (fill) Modifier.fillMaxHeight() else Modifier.heightIn(min = dimens.keyHeight))
-                                .testTag("${tagPrefix}_$key"),
-                        shape = MaterialTheme.shapes.medium,
-                        contentPadding = if (fill) PaddingValues(0.dp) else ButtonDefaults.ContentPadding,
-                    ) { keyContent(key) }
+    val rows = keys.chunked(KEYPAD_COLUMNS)
+    val keypad: @Composable (Modifier) -> Unit = { layout ->
+        Column(modifier = layout.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dimens.keySpacing)) {
+            rows.forEach { row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(dimens.keySpacing),
+                    modifier = if (fill) Modifier.weight(1f) else Modifier,
+                ) {
+                    row.forEach { key ->
+                        FilledTonalButton(
+                            onClick = { onKey(key) },
+                            enabled = enabled(key),
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .then(if (fill) Modifier.fillMaxHeight() else Modifier.heightIn(min = dimens.keyHeight))
+                                    .testTag("${tagPrefix}_$key"),
+                            shape = MaterialTheme.shapes.medium,
+                            contentPadding = if (fill) PaddingValues(0.dp) else ButtonDefaults.ContentPadding,
+                        ) { keyContent(key) }
+                    }
                 }
             }
         }
+    }
+    if (fill && rows.isNotEmpty()) {
+        BoxWithConstraints(modifier) {
+            val lineHeight =
+                with(LocalDensity.current) {
+                    MaterialTheme.typography.headlineSmall.lineHeight
+                        .toDp()
+                }
+            val minimum = maxOf(dimens.keyHeight, lineHeight) * rows.size + dimens.keySpacing * (rows.size - 1)
+            keypad(Modifier.verticalScroll(rememberScrollState()).height(maxOf(minimum, maxHeight)))
+        }
+    } else {
+        keypad(modifier)
     }
 }
 

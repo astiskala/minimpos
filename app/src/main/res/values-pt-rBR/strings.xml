@@ -52,7 +52,7 @@
   <string name="action_pause">Pausa</string>
   <string name="action_play">Reproduzir</string>
   <string name="action_previous">Anterior</string>
-  <string name="action_remove">Remover</string>
+  <string name="action_remove_item">Remover %1$s</string>
   <string name="action_save">Salvar</string>
   <string name="action_send">Enviar</string>
 

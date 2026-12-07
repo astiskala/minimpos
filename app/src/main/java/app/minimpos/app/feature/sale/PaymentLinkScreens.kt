@@ -52,7 +52,7 @@ import app.minimpos.app.history.simulatedLink
 import app.minimpos.app.share.ShareEffect
 import app.minimpos.app.ui.components.ConfirmDialog
 import app.minimpos.app.ui.components.Description
-import app.minimpos.app.ui.components.EmailReceiptDialog
+import app.minimpos.app.ui.components.EmailAddressDialog
 import app.minimpos.app.ui.components.LocalAppContainer
 import app.minimpos.app.ui.components.MiniScaffold
 import app.minimpos.app.ui.components.OutcomeHeader
@@ -361,7 +361,8 @@ private fun PaymentLinkDialogs(
 ) {
     when (dialog) {
         LinkDialog.EMAIL -> {
-            EmailReceiptDialog(
+            EmailAddressDialog(
+                title = stringResource(R.string.link_email),
                 onSend = {
                     onDismiss()
                     onEmail(it)

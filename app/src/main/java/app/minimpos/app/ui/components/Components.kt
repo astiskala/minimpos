@@ -282,7 +282,7 @@ fun EmptyState(
 ) {
     val compact = LocalDimens.current.compact
     Column(
-        modifier = modifier.fillMaxSize().padding(if (compact) Spacing.Large else Spacing.XXLarge),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(if (compact) Spacing.Large else Spacing.XXLarge),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

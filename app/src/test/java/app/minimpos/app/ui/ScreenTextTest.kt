@@ -11,10 +11,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
 import app.minimpos.app.createRecordingComposeRule as createComposeRule
@@ -73,8 +76,14 @@ class ScreenTextTest {
         compose.onNodeWithTag("newSale").performClick()
         waitForTag("addCustom")
         settled("custom item keypad")
-        listOf(1, 2, 5, 0).forEach { compose.onNodeWithTag("key_$it").performClick() }
-        compose.onNodeWithTag("addCustom").performClick()
+        listOf(1, 2, 5, 0).forEach {
+            compose
+                .onNodeWithTag("key_$it")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .performClick()
+        }
+        compose.onNodeWithTag("addCustom").assertIsDisplayed().performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("charge") and isEnabled(), 15_000)
         settled("cart")
         compose.clickWhenEnabled("charge")
@@ -207,6 +216,13 @@ class ScreenTextTest {
     @Test
     @Config(qualifiers = "fr-rFR-w320dp-h460dp-hdpi")
     fun `no French text is cut off at AMS1 size`() = assertNothingCutOff()
+
+    @Test
+    @Config(qualifiers = "fr-rFR-w320dp-h460dp-hdpi")
+    fun `French sale and settings text stays readable with large text on AMS1`() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        assertNothingCutOff()
+    }
 
     @Test
     @Config(qualifiers = "en-rXA-w320dp-h460dp-hdpi")

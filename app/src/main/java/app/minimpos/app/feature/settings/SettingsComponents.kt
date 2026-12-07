@@ -666,4 +666,4 @@ fun SettingIntro(
 fun SettingNote(
     text: String,
     modifier: Modifier = Modifier,
-) = Description(text, modifier.padding(vertical = Spacing.XSmall), inset = true)
+) = Description(text, modifier.padding(vertical = LocalDimens.current.spacing / 2), inset = true)

@@ -446,6 +446,9 @@ Widths: `contentMaxWidth` 560, `listMaxWidth` 640, `narrowActionMaxWidth` 320. H
 
 - **Screen margin.** Every screen's content, including the sale screen's search, category chips, Custom item button and
   product grid, starts `screenPadding` from the edge; gaps between items use `spacing`.
+- **Paragraphs.** Scrolling screen columns space their children. In Settings lists, where rows meet without a gap,
+  standalone notes take half `spacing` above and below so consecutive paragraphs sit one `spacing` apart. Inset
+  notices take a full `spacing` on each side vertically to separate the tinted panel from the surrounding text.
 - **Outline width.** `border` (1 dp) for secondary buttons, chips, the `ActionGroup` border and products in the cart.
 - **Edge to edge** with transparent system bars; the theme measures the area between them (`MiniMposTheme`).
 - **Columns** cap at `contentMaxWidth` (lists `listMaxWidth`) and centre on tablets; History and Settings go two-pane

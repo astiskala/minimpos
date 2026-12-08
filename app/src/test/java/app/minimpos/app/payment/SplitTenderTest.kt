@@ -19,6 +19,7 @@ import app.minimpos.app.history.RefundChoice
 import app.minimpos.app.history.Refundability
 import app.minimpos.app.history.RefundablePayment
 import app.minimpos.core.access.ManagerAction
+import app.minimpos.core.receipt.PlainTextReceiptRenderer
 import app.minimpos.core.receipt.ReceiptElement
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
@@ -93,6 +94,10 @@ class SplitTenderTest {
         container.refundLegs.acknowledge()
         assertThat(record(id).sale.refundedMinor).isEqualTo(154)
         assertThat(record(id).lines.single { it.id == tea }.refundedQuantity).isEqualTo(0)
+        await {
+            container.history.prune(1, Long.MAX_VALUE)
+            container.history.clear()
+        }
         val remaining = review(id)
         assertThat(remaining.amountFor(choice)).isEqualTo(0)
         assertThat(remaining.amountFor(RefundChoice.ContinueItems)).isEqualTo(246)
@@ -105,6 +110,15 @@ class SplitTenderTest {
         assertThat(record(id).sale.refundedMinor).isEqualTo(400)
         assertThat(record(id).lines.single { it.id == tea }.refundedQuantity).isEqualTo(1)
         assertThat(review(id).unfinishedItems).isNull()
+        for (refund in record(id).refunds) {
+            val receipt = container.receiptFactory.refund(refund, container.settingsState.value.receipt)
+            val text = PlainTextReceiptRenderer(48).render(receipt)
+            assertThat(text).contains("1 × Tea")
+            assertThat(text).contains(if (refund.cash) "2.46" else "1.54")
+            assertThat(text).doesNotContain("4.00")
+        }
+        await { container.history.clear() }
+        assertThat(await { container.sales.get(id) }).isNull()
     }
 
     @Test

@@ -647,8 +647,6 @@
   <string name="receipt_pre_auth_note">Held on the card, not charged yet</string>
   <string name="receipt_cancellation_title">CANCELLATION</string>
   <string name="receipt_cancelled_reference">Canceled payment</string>
-  <string name="receipt_cancellation_note">Payment canceled</string>
-  <string name="receipt_released">RELEASED</string>
   <string name="receipt_amount">AMOUNT</string>
   <string name="receipt_tip">TIP</string>
   <string name="receipt_tip_total">TOTAL</string>

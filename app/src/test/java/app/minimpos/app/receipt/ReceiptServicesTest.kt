@@ -552,6 +552,17 @@ class ReceiptServicesTest {
                 cancellation = true,
             )
         await { container.refundRecords.create(cancellation) }
+        val unknown =
+            container.receiptFactory.refund(
+                cancellation.copy(status = RefundStatus.UNKNOWN),
+                ReceiptSettings(showReferences = false),
+            )
+        val text = PlainTextReceiptRenderer(48).render(unknown)
+        assertThat(text).contains("Cancellation result unknown")
+        assertThat(text).doesNotContain("RELEASED")
+        assertThat(text).doesNotContain("Payment canceled")
+        assertThat(text).doesNotContain("MP-1")
+        assertThat(text).doesNotContain("C-1")
         assertThat(container.receiptFactory.refund(cancellation, ReceiptSettings()).elements)
             .contains(ReceiptElement.Text("CANCELLATION", Align.CENTER, TextStyle.BOLD))
         assertThat(await { container.receipts.email(StoredTransaction.Refund("c1"), "a@b.co") }).isEqualTo(ActionResult.Success)

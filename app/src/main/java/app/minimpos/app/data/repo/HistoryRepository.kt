@@ -211,17 +211,32 @@ class HistoryRepository(
                 db.withTransaction {
                     val records = refundDao.retentionBatch(last?.createdAt ?: Long.MIN_VALUE, last?.id.orEmpty(), before, BATCH_SIZE)
                     val parents = saleDao.historyParents(records.mapNotNull { it.saleId }.distinct()).associateBy { it.id }
+                    val grouped = refundDao.itemPlanSales(parents.keys.toList()).toSet()
                     val eligible =
                         records.filter {
-                            !it.unresolved && it.saleId?.let { id -> parents[id]?.retentionEligible } != false
-                        }
-                    Triple(records, refundDao.deleteHistory(eligible.map { it.id }), eligible.map { HistoryItem.Refund(it) })
+                            it.saleId !in grouped && !it.unresolved && it.saleId?.let { id -> parents[id]?.retentionEligible } != false
+                        } + grouped.filter { parents[it]?.retentionEligible == true }.flatMap { settledItemReturns(it, before) }
+                    val removed = eligible.chunked(BATCH_SIZE).sumOf { batch -> refundDao.deleteHistory(batch.map { it.id }) }
+                    Triple(records, removed, eligible.map { HistoryItem.Refund(it) })
                 }
             onRemoved(erased, emptyList())
             deleted += removed
             records
         }
         return deleted
+    }
+
+    // Never retire just one leg: a remaining leg would make a completed plan look unfinished on the next read.
+    private suspend fun settledItemReturns(
+        saleId: String,
+        before: Long,
+    ): List<RefundEntity> {
+        val record = saleDao.sale(saleId) ?: return emptyList()
+        return record.refunds
+            .takeIf { rows ->
+                RefundBalance(record).unfinished == null &&
+                    rows.all { !it.unresolved && it.createdAt < before && (it.processedAt ?: it.createdAt) < before }
+            }.orEmpty()
     }
 
     private suspend fun deleteSalesBefore(before: Long): Int {

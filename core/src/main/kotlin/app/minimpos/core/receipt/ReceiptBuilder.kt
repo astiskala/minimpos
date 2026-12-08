@@ -73,13 +73,17 @@ class ReceiptBuilder(
         header(out, title = if (cancellation) labels.cancellationTitle else labels.refundTitle)
         if (out.isNotEmpty() && out.last() != Blank) out += Blank
         out += Row(labels.date, receipt.dateTime)
-        if (options.showReferences) out += Row(labels.reference, receipt.reference)
         val original = receipt.originalReference
-        original?.let { out += Row(if (cancellation) labels.cancelledReference else labels.originalReference, it) }
+        if (options.showReferences) {
+            out += Row(labels.reference, receipt.reference)
+            original?.let { out += Row(labels.originalReference, it) }
+        }
+        if (!cancellation) {
+            out += Divider
+            refundBody(out, receipt)
+        }
         out += Divider
-        refundBody(out, receipt)
-        out += Divider
-        out += Row(if (cancellation) labels.released else labels.refundTotal, money.format(receipt.amount), TextStyle.BOLD)
+        out += Row(if (cancellation) labels.amount else labels.refundTotal, money.format(receipt.amount), TextStyle.BOLD)
         // An unreferenced refund returns no recorded payment's surcharge or tip.
         if (!cancellation && original != null) {
             receipt.surchargeMinor?.takeIf { it > 0 }?.let { out += Row(labels.surcharge, money.format(it)) }
@@ -97,10 +101,22 @@ class ReceiptBuilder(
         receipt: RefundReceipt,
     ) {
         when {
-            receipt.cancellation -> out += Text(labels.cancellationNote)
-            receipt.originalReference == null -> receipt.unreferencedNotes.forEach { out += Text(it) }
-            receipt.items.isEmpty() -> out += Text(if (receipt.full) labels.fullRefund else labels.partialRefund)
-            else -> items(out, receipt.items)
+            receipt.originalReference == null -> {
+                receipt.unreferencedNotes.forEach { out += Text(it) }
+            }
+
+            receipt.splitTender != null -> {
+                receipt.items.forEach { out += Text(labels.quantityFormat.format(money.locale, it.quantity, it.name).trim()) }
+                out += Row(receipt.splitTender, money.format(receipt.amount))
+            }
+
+            receipt.items.isEmpty() -> {
+                out += Text(if (receipt.full) labels.fullRefund else labels.partialRefund)
+            }
+
+            else -> {
+                items(out, receipt.items)
+            }
         }
     }
 

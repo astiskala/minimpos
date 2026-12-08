@@ -449,6 +449,10 @@ interface RefundDao {
     @Query("SELECT DISTINCT saleId FROM refunds WHERE saleId IN (:saleIds)")
     suspend fun referencedSales(saleIds: List<String>): List<String>
 
+    /** Sales in this maintenance batch whose split item return legs must be retired together. */
+    @Query("SELECT DISTINCT saleId FROM refunds WHERE saleId IN (:saleIds) AND linesJson LIKE '{%'")
+    suspend fun itemPlanSales(saleIds: List<String>): List<String>
+
     /** Lightweight refunds with these [ids]; receipt payloads are omitted. */
     @Query(
         """

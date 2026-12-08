@@ -997,15 +997,20 @@ fun refundStatusKind(status: RefundStatus): StatusKind =
 fun refundStatusTitle(
     status: RefundStatus,
     cancellation: Boolean = false,
-): String =
-    stringResource(
-        when (status) {
-            RefundStatus.REQUESTED -> if (cancellation) R.string.cancellation_status_requested else R.string.refund_status_requested
-            RefundStatus.FAILED -> if (cancellation) R.string.cancellation_status_failed else R.string.refund_status_failed
-            RefundStatus.UNKNOWN -> if (cancellation) R.string.cancellation_status_unknown else R.string.refund_status_unknown
-            RefundStatus.PENDING -> R.string.status_pending
-        },
-    )
+): String = stringResource(refundStatusLabel(status, cancellation))
+
+/** Label for the stored request outcome, shared by the result screen and receipt. */
+@StringRes
+internal fun refundStatusLabel(
+    status: RefundStatus,
+    cancellation: Boolean,
+): Int =
+    when (status) {
+        RefundStatus.REQUESTED -> if (cancellation) R.string.cancellation_status_requested else R.string.refund_status_requested
+        RefundStatus.FAILED -> if (cancellation) R.string.cancellation_status_failed else R.string.refund_status_failed
+        RefundStatus.UNKNOWN -> if (cancellation) R.string.cancellation_status_unknown else R.string.refund_status_unknown
+        RefundStatus.PENDING -> R.string.status_pending
+    }
 
 /** The refund's reference, the sale (or pre-authorisation) it refunds, when it was made and its PSP reference. */
 @Composable

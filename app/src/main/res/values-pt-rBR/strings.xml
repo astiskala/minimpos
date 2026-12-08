@@ -650,8 +650,6 @@
   <string name="receipt_pre_auth_note">Mantido no cartão, ainda não cobrado</string>
   <string name="receipt_cancellation_title">CANCELAMENTO</string>
   <string name="receipt_cancelled_reference">Pagamento cancelado</string>
-  <string name="receipt_cancellation_note">Pagamento cancelado</string>
-  <string name="receipt_released">LIBERADO</string>
   <string name="receipt_amount">VALOR</string>
   <string name="receipt_tip">GORJETA</string>
   <string name="receipt_tip_total">TOTAL</string>

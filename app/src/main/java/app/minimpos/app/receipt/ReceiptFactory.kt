@@ -4,7 +4,6 @@ import app.minimpos.app.data.db.GiftCardStage
 import app.minimpos.app.data.db.GiftCardStatus
 import app.minimpos.app.data.db.RefundEntity
 import app.minimpos.app.data.db.RefundRoute
-import app.minimpos.app.data.db.RefundStatus
 import app.minimpos.app.data.db.SaleEntity
 import app.minimpos.app.data.db.SaleLineEntity
 import app.minimpos.app.data.db.SaleRoute
@@ -13,6 +12,7 @@ import app.minimpos.app.data.db.SaleWithLines
 import app.minimpos.app.data.db.TenderKind
 import app.minimpos.app.data.db.route
 import app.minimpos.app.data.repo.GiftCardActivity
+import app.minimpos.app.data.repo.ItemReturnPlan
 import app.minimpos.app.data.repo.ReceiptLinesJson
 import app.minimpos.app.data.settings.ReceiptSettings
 import app.minimpos.app.history.HistoryReport
@@ -96,7 +96,7 @@ data class ReceiptTexts(
     val simulationNote: String = "Simulation only. No money moved.",
     val demoLink: String = "Demo link",
     val standing: (PaymentStanding) -> String?,
-    val refund: (RefundStatus) -> String?,
+    val refund: (RefundEntity) -> String?,
     val report: (ReportText) -> String,
     val giftCardStage: (GiftCardStage) -> String = { it.name },
     val giftCardTitle: String = "GIFT CARD",
@@ -253,6 +253,7 @@ class ReceiptFactory(
         logo: MonoBitmap? = null,
     ): ReceiptDocument {
         val resolved = current
+        val plan = ItemReturnPlan.decode(refund.linesJson)
         val receipt =
             RefundReceipt(
                 reference = refund.merchantReference,
@@ -260,14 +261,24 @@ class ReceiptFactory(
                     (refund.originalReference ?: refund.originalTransactionId).takeUnless { refund.route == RefundRoute.UNREFERENCED },
                 dateTime = formatDateTime(refund.createdAt),
                 items =
-                    ReceiptLinesJson.decodeRefunded(refund.linesJson).map {
+                    (plan?.lines ?: ReceiptLinesJson.decodeRefunded(refund.linesJson)).map {
                         ReceiptItem(it.name, it.quantity, it.unitPriceMinor, it.grossMinor, it.taxRateMilliPercent)
                     },
                 amount = refund.amountMinor,
+                splitTender =
+                    plan?.let {
+                        if (refund.route ==
+                            RefundRoute.CASH
+                        ) {
+                            resolved.labels.tenderCash
+                        } else {
+                            resolved.labels.tenderCard
+                        }
+                    },
                 cardReceipt = ReceiptLinesJson.decode(refund.customerReceiptJson),
                 cancellation = refund.cancellation,
                 full = refund.full,
-                standingNote = if (refund.route == RefundRoute.CASH) resolved.labels.cashReturned else resolved.refund(refund.status),
+                standingNote = if (refund.route == RefundRoute.CASH) resolved.labels.cashReturned else resolved.refund(refund),
                 surchargeMinor = refund.surchargeMinor,
                 tipMinor = refund.tipMinor,
                 unreferencedNotes = if (refund.route == RefundRoute.UNREFERENCED) resolved.unreferenced(refund) else emptyList(),

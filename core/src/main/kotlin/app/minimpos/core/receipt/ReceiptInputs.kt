@@ -100,10 +100,6 @@ data class ReceiptOptions(
  * @property amountHeld the label of a pre-authorisation's total, instead of [total].
  * @property preAuthNote the note under a pre-authorisation's totals that nothing has been charged yet.
  * @property cancellationTitle the heading of the receipt of a cancelled payment that only held its amount.
- * @property cancelledReference the label of the cancelled payment's reference, instead of
- *   [originalReference].
- * @property cancellationNote the text shown instead of items on the receipt of a cancelled payment.
- * @property released the label of the amount a cancellation released, instead of [refundTotal].
  * @property amount the label of the bill on a receipt with tip lines, instead of [total].
  * @property tip the label of the tip line.
  * @property tipTotal the label of the bill plus the tip.
@@ -157,9 +153,6 @@ data class ReceiptLabels(
     val amountHeld: String = "AMOUNT HELD",
     val preAuthNote: String = "Held on the card, not charged yet",
     val cancellationTitle: String = "CANCELLATION",
-    val cancelledReference: String = "Canceled payment",
-    val cancellationNote: String = "Payment canceled",
-    val released: String = "RELEASED",
     val amount: String = "AMOUNT",
     val tip: String = "TIP",
     val tipTotal: String = "TOTAL",
@@ -382,15 +375,15 @@ data class ReceiptTender(
  * @property items the refunded items; empty for a refund of an amount, which prints [ReceiptLabels.partialRefund].
  * @property amount the refunded amount in minor units.
  * @property cardReceipt Adyen's receipt lines for the refund, printed verbatim.
- * @property cancellation whether this cancelled a payment that only held its amount (a pre-authorisation or a sale
- *   awaiting its tip) rather than refunding a sale, which the title, labels and [ReceiptLabels.cancellationNote]
- *   (instead of items) say.
+ * @property cancellation Whether this requests cancellation of a hold rather than a refund. The request does not
+ *   establish release of funds; [standingNote] describes its stored outcome.
  * @property full Whether the whole local remaining amount was reversed.
  * @property standingNote Current localized request outcome; null for none.
  * @property surchargeMinor Fee included in the returned amount; null when unknown.
  * @property tipMinor Tip included in the returned amount; null when unknown.
  * @property unreferencedNotes Localized lines of an unreferenced refund, such as that it is not linked to an original
  *   payment and why it was made; empty for referenced refunds.
+ * @property splitTender Original tender label for one leg of a split item refund; its items are context, not leg prices.
  */
 data class RefundReceipt(
     val reference: String,
@@ -409,6 +402,7 @@ data class RefundReceipt(
     /** Tip included in [amount]; null for unknown historical allocations. */
     val tipMinor: Long? = null,
     val unreferencedNotes: List<String> = emptyList(),
+    val splitTender: String? = null,
 )
 
 /** "GST 10%" - or the name as-is when the merchant already put the rate in it. */

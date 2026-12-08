@@ -2,9 +2,9 @@ package app.minimpos.app.feature
 
 import android.content.Context
 import app.minimpos.app.R
-import app.minimpos.app.data.db.RefundStatus
 import app.minimpos.app.feature.giftcard.giftCardStageLabel
 import app.minimpos.app.feature.giftcard.statusLabel
+import app.minimpos.app.feature.refund.refundStatusLabel
 import app.minimpos.app.history.PaymentStanding
 import app.minimpos.app.locale
 import app.minimpos.app.receipt.ReceiptSampleTexts
@@ -27,7 +27,7 @@ internal fun localizedReceiptTexts(
         simulationNote = localized.getString(R.string.link_simulation_note),
         demoLink = localized.getString(R.string.link_demo_label),
         standing = { standing -> localized.standingNote(standing) },
-        refund = { status -> localized.getString(refundNote(status)) },
+        refund = { refund -> localized.getString(refundStatusLabel(refund.status, refund.cancellation)) },
         report = { label -> localized.getString(reportLabel(label)) },
         giftCardStage = { localized.getString(giftCardStageLabel(it)) },
         giftCardTitle = localized.getString(R.string.receipt_gift_card_title),
@@ -63,9 +63,6 @@ private fun receiptLabels(localizedContext: Context) =
         amountHeld = localizedContext.getString(R.string.receipt_amount_held),
         preAuthNote = localizedContext.getString(R.string.receipt_pre_auth_note),
         cancellationTitle = localizedContext.getString(R.string.receipt_cancellation_title),
-        cancelledReference = localizedContext.getString(R.string.receipt_cancelled_reference),
-        cancellationNote = localizedContext.getString(R.string.receipt_cancellation_note),
-        released = localizedContext.getString(R.string.receipt_released),
         amount = localizedContext.getString(R.string.receipt_amount),
         tip = localizedContext.getString(R.string.receipt_tip),
         surcharge = localizedContext.getString(R.string.surcharge_label),
@@ -114,15 +111,6 @@ private fun Context.standingNote(standing: PaymentStanding): String? =
         PaymentStanding.CAPTURE_SENDING, PaymentStanding.CAPTURE_UNKNOWN -> getString(R.string.status_capture_unknown)
 
         PaymentStanding.HOLD_CANCELLED -> getString(R.string.status_cancellation_requested)
-    }
-
-/** The refund-request outcome a refund receipt prints. */
-private fun refundNote(status: RefundStatus): Int =
-    when (status) {
-        RefundStatus.REQUESTED -> R.string.refund_status_requested
-        RefundStatus.PENDING -> R.string.status_pending
-        RefundStatus.UNKNOWN -> R.string.status_unknown
-        RefundStatus.FAILED -> R.string.status_failed
     }
 
 /** The daily-report label of [label]. */

@@ -644,8 +644,6 @@
   <string name="receipt_pre_auth_note">金額已凍結，尚未扣款</string>
   <string name="receipt_cancellation_title">取消憑證</string>
   <string name="receipt_cancelled_reference">原支付單號</string>
-  <string name="receipt_cancellation_note">支付已取消</string>
-  <string name="receipt_released">解凍金額</string>
   <string name="receipt_amount">帳單金額</string>
   <string name="receipt_tip">小費</string>
   <string name="receipt_tip_total">總計</string>

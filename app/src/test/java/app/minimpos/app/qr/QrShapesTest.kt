@@ -13,6 +13,9 @@ import com.google.zxing.qrcode.QRCodeReader
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class QrShapesTest {
@@ -53,5 +56,31 @@ class QrShapesTest {
         cache.get("third")
         assertThat(cache.get("first")).isSameInstanceAs(first)
         assertThat(cache.get("second")).isNotSameInstanceAs(second)
+    }
+
+    @Test
+    fun `displaying the current code never waits for the next encode`() {
+        val started = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val cache =
+            QrShapes {
+                if (it == "next") {
+                    started.countDown()
+                    check(resume.await(10, TimeUnit.SECONDS))
+                }
+                QrCodes.shape(it)
+            }
+        val current = cache.get("current")
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            val next = worker.submit<QrCodes.Shape> { cache.get("next") }
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue()
+            assertThat(cache.cached("current")).isSameInstanceAs(current)
+            resume.countDown()
+            assertThat(next.get(10, TimeUnit.SECONDS)).isSameInstanceAs(cache.cached("next"))
+        } finally {
+            resume.countDown()
+            worker.shutdownNow()
+        }
     }
 }

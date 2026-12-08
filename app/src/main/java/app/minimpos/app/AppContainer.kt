@@ -461,7 +461,7 @@ class AppContainer(
     internal val receiptFactory = ReceiptFactory(::receiptTexts)
 
     /** A time stamp (epoch milliseconds) in the current app language and device time zone, as receipts print it. */
-    fun formatDateTime(epochMillis: Long): String = receiptFactory.formatDateTime(epochMillis)
+    fun formatDateTime(epochMillis: Long): String = receiptFactory.formatDateTime(epochMillis, localizedContext.locale)
 
     /**
      * The sample receipt Settings shows and test-prints with [appSettings], which may not be stored yet, and the
@@ -619,13 +619,14 @@ class AppContainer(
             targets = api.targets,
         )
 
-    /** Explicit Tokens lookup, retained across its reference, cart and review screens; never queries on its own. */
-    val savedCardLookup =
+    /** Starts observing checkout and credential changes on the first Tokens visit, then stays shared across its screens. */
+    val savedCardLookup by lazy {
         savedCardCharges.lookup(
             appScope,
             savedCardSession.checkout(settingsState, currency = ::currency),
             terminalStatus.state,
         )
+    }
 
     /** Refunds saved-card charges through the Checkout API, which has no terminal transaction to reverse. */
     private val checkoutRefunds =

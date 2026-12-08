@@ -38,38 +38,52 @@ internal class HistoryPages(
         val dates = mutableSetOf<LocalDate>()
         var cursor = before
         var lastMatch: HistoryKey? = null
-        var older = false
+        var nextDate: LocalDate? = null
         while (true) {
             val batch = history.page(cursor)
             val matches = BatchMatches(batch, filter, search, zone, accounting)
             for (key in batch.keys) {
                 val day = matches.find(key)
-                val full = rows.size == PAGE_ROWS || (day?.date !in dates && dates.size == PAGE_DAYS)
-                if (day != null && full) {
-                    older = true
-                    break
-                }
                 if (day != null) {
+                    if (rows.size == PAGE_ROWS || (day.date !in dates && dates.size == PAGE_DAYS)) {
+                        nextDate = day.date
+                        break
+                    }
                     lastMatch = key
                     rows += day
                     dates += day.date
                 }
             }
-            if (older || batch.keys.isEmpty()) break
+            if (nextDate != null || batch.keys.isEmpty()) break
             cursor = batch.keys.last()
         }
-        val days =
-            rows.groupBy { it.date }.map { (date, entries) ->
-                HistoryDay(
-                    date,
-                    cachedSummary(date, filter, search, zone),
-                    entries.flatMap { it.items },
-                    entries.flatMap { it.captures }.toSet(),
-                    entries.flatMap { it.times.entries }.associate { it.toPair() },
-                )
-            }
-        return days to lastMatch.takeIf { older }
+        val partialDates = setOfNotNull(before?.let { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }, nextDate)
+        return days(rows, partialDates, filter, search, zone) to lastMatch.takeIf { nextDate != null }
     }
+
+    private suspend fun days(
+        rows: List<HistoryDay>,
+        partialDates: Set<LocalDate>,
+        filter: HistoryFilter,
+        search: HistorySearch,
+        zone: ZoneId,
+    ): List<HistoryDay> =
+        rows.groupBy { it.date }.map { (date, entries) ->
+            // Only a date split by a page boundary needs an independent whole-day read.
+            val totals =
+                if (date in partialDates) {
+                    cachedSummary(date, filter, search, zone)
+                } else {
+                    entries.fold(DayTotals()) { sum, entry -> sum + entry.totals }
+                }
+            HistoryDay(
+                date,
+                totals,
+                entries.flatMap { it.items },
+                entries.flatMap { it.captures }.toSet(),
+                entries.flatMap { it.times.entries }.associate { it.toPair() },
+            )
+        }
 
     private suspend fun cachedSummary(
         date: LocalDate,

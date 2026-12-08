@@ -54,8 +54,8 @@ class HistoryBatchAccountingTest {
                         .getValue("AUD"),
                 ).isEqualTo(100)
                 assertThat(older).isNull()
-                // One row batch and one whole-day summary batch, rather than one calculation per candidate timestamp.
-                assertThat(calls).isEqualTo(2)
+                // The row scan covers this whole day. Neither its other timestamps nor its summary re-account the sale.
+                assertThat(calls).isEqualTo(1)
             }
         } finally {
             env.close()

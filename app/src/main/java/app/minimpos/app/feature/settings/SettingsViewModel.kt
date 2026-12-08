@@ -168,7 +168,7 @@ class SettingsChecks(
  * @param sampleReceipt Builds the sample receipt with the given settings and current logo.
  * @param managerPins The Manager PIN instance, so resetting it also clears its live lockout.
  * @param historySwitches Owns explicitly confirmed environment-change deletion and recovery.
- * @param cpu Dispatcher for catalogue counts and sample receipt construction.
+ * @param cpu Dispatcher for combining settings and constructing the sample receipt.
  * @param logos Current receipt image, including null after removal; every change rebuilds the preview.
  */
 class SettingsViewModel(
@@ -186,7 +186,6 @@ class SettingsViewModel(
     private val cpu: CoroutineDispatcher = Dispatchers.Default,
     logos: Flow<MonoBitmap?> = flowOf(null),
 ) : ViewModel() {
-    private val productCounts = catalog.products.map { products -> products.groupingBy { it.taxRateId }.eachCount() }.distinctUntilChanged()
     private val sample =
         pricingChanges.changes
             .distinctUntilChanged { before, after ->
@@ -201,7 +200,7 @@ class SettingsViewModel(
             pricingChanges.changes,
             secrets.configured.combine(secrets.hints, ::Pair),
             catalog.taxRates,
-            productCounts,
+            catalog.taxRateUsage,
             sample,
         ) { appSettings, (configured, hints), taxRates, counts, receipt ->
             SettingsUiState(

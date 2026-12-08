@@ -3,6 +3,7 @@ package app.minimpos.app.qr
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Path
+import android.util.LruCache
 import androidx.core.graphics.createBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -103,17 +104,15 @@ object QrCodes {
 }
 
 /** Per-composable two-code cache; CPU callers only, safe across cancelled prefetch and replacement effects. */
-internal class QrShapes {
-    private val shapes = LinkedHashMap<String, QrCodes.Shape>(2, 0.75f, true)
+internal class QrShapes(
+    private val encode: (String) -> QrCodes.Shape = QrCodes::shape,
+) {
+    private val shapes = LruCache<String, QrCodes.Shape>(2)
 
     /** The code for [content] if it is already encoded, without encoding it; null otherwise. */
-    @Synchronized
-    fun cached(content: String): QrCodes.Shape? = shapes[content]
+    fun cached(content: String): QrCodes.Shape? = shapes.get(content)
 
-    /** Current or next code, encoding it only when absent; never retains a whole animated export. */
+    /** Serializes encoders, not UI cache reads; a slow prefetch never blocks displaying an existing shape. */
     @Synchronized
-    fun get(content: String): QrCodes.Shape =
-        shapes.getOrPut(content) { QrCodes.shape(content) }.also {
-            if (shapes.size > 2) shapes.remove(shapes.keys.first())
-        }
+    fun get(content: String): QrCodes.Shape = cached(content) ?: encode(content).also { shapes.put(content, it) }
 }

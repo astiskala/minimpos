@@ -26,6 +26,7 @@ import app.minimpos.terminal.client.GiftCardUse
 import app.minimpos.terminal.client.MexicanPayment
 import app.minimpos.terminal.client.PaymentParams
 import app.minimpos.terminal.client.RecurringModel
+import app.minimpos.terminal.client.RequestedPaymentAmount
 import app.minimpos.terminal.client.ScannedPayment
 import app.minimpos.terminal.client.ShopperSessionFlow
 import app.minimpos.terminal.client.TerminalTipOptions
@@ -304,6 +305,9 @@ class SaleBook(
 
     override suspend fun context(id: String) = sales.get(id)?.sale?.context
 
+    override suspend fun requestedPayment(id: String): RequestedPaymentAmount? =
+        sales.get(id)?.sale?.let { RequestedPaymentAmount(it.tenderRequestedMinor ?: (it.totalMinor - it.paidMinor), it.currency) }
+
     override fun operation(request: PaymentStart): TerminalOperation {
         val tokenization = request.tokenization
         val isSplit = request.existingSaleId != null || request.requestedAmountMinor < request.totals.amounts.gross
@@ -413,13 +417,11 @@ class SaleBook(
             TenderBalance(
                 totals.amounts.gross,
                 0,
-                totals.lines.mapIndexed { index, priced -> AllocatableLine(index.toLong(), priced.line.quantity, 0, priced.amounts.gross) },
+                totals.lines.mapIndexed { index, priced ->
+                    AllocatableLine(index.toLong(), priced.line.quantity, 0, priced.amounts.gross, priced.line.mealVoucherEligible)
+                },
                 emptyList(),
                 itemsAllowed = !manualCapture,
-                eligibleMinor =
-                    totals.lines.filter { it.line.mealVoucherEligible }.fold(
-                        0L,
-                    ) { sum, priced -> Math.addExact(sum, priced.amounts.gross) },
             )
 
         /** [request] as the new PENDING sale [id], started at [createdAt] (epoch ms), before anything is sent. */

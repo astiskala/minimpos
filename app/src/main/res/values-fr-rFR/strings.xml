@@ -357,6 +357,8 @@
   <string name="refund_not_local">Cette vente a été réalisée sur un autre appareil, les articles ne peuvent donc pas être sélectionnés. Remboursez intégralement ou entrez un montant.</string>
   <string name="refund_original_amount">Montant initial</string>
   <string name="refund_already_refunded">Déjà remboursé</string>
+  <string name="refund_items_check">Vérifiez le remboursement en cours dans l’historique avant de continuer.</string>
+  <string name="refund_items_continue">Terminez ce retour. Seul le montant restant sera remboursé.</string>
   <string name="refund_option_full">Intégral</string>
   <string name="refund_option_items">Articles</string>
   <string name="refund_option_amount">Montant</string>
@@ -648,8 +650,6 @@
   <string name="receipt_pre_auth_note">Conservé sur la carte, pas encore facturé</string>
   <string name="receipt_cancellation_title">ANNULATION</string>
   <string name="receipt_cancelled_reference">Paiement annulé</string>
-  <string name="receipt_cancellation_note">Paiement annulé</string>
-  <string name="receipt_released">LIBÉRÉ</string>
   <string name="receipt_amount">MONTANT</string>
   <string name="receipt_tip">POURBOIRE</string>
   <string name="receipt_tip_total">TOTAL</string>

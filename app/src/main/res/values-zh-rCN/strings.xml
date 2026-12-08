@@ -353,6 +353,8 @@
   <string name="refund_not_local">此次销售发生在另一台设备上，无法选择商品。请全额退款或输入金额。</string>
   <string name="refund_original_amount">原始金额</string>
   <string name="refund_already_refunded">已退款金额</string>
+  <string name="refund_items_check">请先在历史记录中核实未完成的退款，再继续操作。</string>
+  <string name="refund_items_continue">请完成此次退货。只会退还尚未退款的金额。</string>
   <string name="refund_option_full">全额</string>
   <string name="refund_option_items">商品</string>
   <string name="refund_option_amount">金额</string>
@@ -642,8 +644,6 @@
   <string name="receipt_pre_auth_note">金额已冻结，尚未扣款</string>
   <string name="receipt_cancellation_title">取消凭证</string>
   <string name="receipt_cancelled_reference">原支付单号</string>
-  <string name="receipt_cancellation_note">支付已取消</string>
-  <string name="receipt_released">解冻金额</string>
   <string name="receipt_amount">账单金额</string>
   <string name="receipt_tip">小费</string>
   <string name="receipt_tip_total">合计</string>

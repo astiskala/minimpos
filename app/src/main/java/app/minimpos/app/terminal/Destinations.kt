@@ -198,6 +198,9 @@ class SimulatedTerminal(
     /** Clears simulator history bookkeeping after a confirmed complete purge, preserving its period totals. */
     internal fun forgetAll() = simulator.forgetHistory()
 
+    /** Releases [serviceIds] of refund legs deleted together after a completed item return. */
+    internal fun forgetRefunds(serviceIds: Set<String>) = simulator.forget(SimulatorRemoval(serviceIds, emptySet(), emptySet(), emptySet()))
+
     /** Releases simulated identities only after the corresponding history records and tenders were durably deleted. */
     internal fun forget(
         items: List<HistoryItem>,

@@ -353,6 +353,8 @@
   <string name="refund_not_local">この販売は別のデバイスで行われたため、商品を選べません。全額を返金するか、金額を入力してください。</string>
   <string name="refund_original_amount">元の金額</string>
   <string name="refund_already_refunded">返金済み</string>
+  <string name="refund_items_check">続ける前に、履歴で未確定の返金結果を確認してください。</string>
+  <string name="refund_items_continue">商品の返品を完了してください。未返金の金額のみ返金されます。</string>
   <string name="refund_option_full">全額</string>
   <string name="refund_option_items">商品</string>
   <string name="refund_option_amount">金額</string>
@@ -642,8 +644,6 @@
   <string name="receipt_pre_auth_note">利用枠の確保のみ・請求前</string>
   <string name="receipt_cancellation_title">取消明細</string>
   <string name="receipt_cancelled_reference">取消した取引番号</string>
-  <string name="receipt_cancellation_note">決済取消済み</string>
-  <string name="receipt_released">利用枠解放額</string>
   <string name="receipt_amount">会計額</string>
   <string name="receipt_tip">チップ</string>
   <string name="receipt_tip_total">合計</string>

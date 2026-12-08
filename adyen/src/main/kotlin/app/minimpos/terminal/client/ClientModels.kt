@@ -30,6 +30,34 @@ data class TerminalIdentity(
 )
 
 /**
+ * Frozen monetary facts against which to read a direct or repeated payment approval.
+ *
+ * @property minor Requested amount in minor units, including any requested cashback but not terminal tips or fees.
+ * @property currency Currency in which [minor] was requested.
+ */
+data class RequestedPaymentAmount(
+    val minor: Long,
+    val currency: String,
+) {
+    internal fun checked(outcome: TransactionOutcome): TransactionOutcome {
+        if (outcome !is TransactionOutcome.Completed || !outcome.details.success) return outcome
+        val details = outcome.details
+        if ((details.currency != null && details.currency != currency) || !covers(details)) {
+            return TransactionOutcome.Unknown(Fault.UnreadableReply())
+        }
+        return outcome
+    }
+
+    private fun covers(details: TransactionDetails): Boolean {
+        val total = details.amountMinor ?: return true
+        val tip = details.tipMinor ?: 0
+        val fee = details.surchargeMinor ?: 0
+        // Subtract from the reported total: adding extras to the request could overflow.
+        return tip in 0..total && fee in 0..(total - tip) && total - tip - fee <= minor
+    }
+}
+
+/**
  * The POS software, sent to Adyen as `SaleToAcquirerData.applicationInfo` on every payment, refund and stored-value
  * request (see "Pass application information"), so transactions can be traced to it. The Adyen library adds
  * `adyenLibrary` itself.

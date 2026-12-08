@@ -24,6 +24,7 @@ import app.minimpos.terminal.client.PosApplication
 import app.minimpos.terminal.client.PrintJob
 import app.minimpos.terminal.client.PrintOutcome
 import app.minimpos.terminal.client.RefundParams
+import app.minimpos.terminal.client.RequestedPaymentAmount
 import app.minimpos.terminal.client.StoredValueParams
 import app.minimpos.terminal.client.TerminalClient
 import app.minimpos.terminal.client.TerminalSoftware
@@ -527,16 +528,18 @@ class TerminalGateway(
      * Asks the terminal once for the result of the [kind] of transaction sent with [serviceId], see
      * [TerminalClient.status]. Without complete setup, or when the setup no longer matches the original transaction's
      * [expected] context ([SetupProblem.PAYMENT_CONTEXT]), the terminal cannot be asked ([Attempt.NotSetUp]); an
-     * unreachable destination leaves the outcome [TransactionOutcome.Unknown] with its fault.
+     * unreachable destination leaves the outcome [TransactionOutcome.Unknown] with its fault. A repeated payment
+     * approval must agree with the frozen [payment] amount when supplied.
      */
     suspend fun status(
         serviceId: String,
         kind: TransactionKind,
         expected: PaymentContext? = null,
+        payment: RequestedPaymentAmount? = null,
     ): Attempt<TransactionOutcome> =
         attempt(unreachable = { TransactionOutcome.Unknown(it) }) { open ->
             if (expected == null || expected.matchesTerminal(open.context())) {
-                Attempt.Made(open.client.status(serviceId, kind)) { open.acknowledge(serviceId) }
+                Attempt.Made(open.client.status(serviceId, kind, payment)) { open.acknowledge(serviceId) }
             } else {
                 Attempt.NotSetUp(SetupProblem.PAYMENT_CONTEXT)
             }

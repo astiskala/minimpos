@@ -4,6 +4,7 @@ import app.minimpos.terminal.client.CardEntryOverride
 import app.minimpos.terminal.client.PaymentParams
 import app.minimpos.terminal.client.RecoveryPolicy
 import app.minimpos.terminal.client.RecurringModel
+import app.minimpos.terminal.client.RequestedPaymentAmount
 import app.minimpos.terminal.client.TerminalClient
 import app.minimpos.terminal.client.TerminalIdentity
 import app.minimpos.terminal.client.TransactionOutcome
@@ -78,6 +79,32 @@ class CashbackTerminalTest {
                 repeatedMessageResponse = RepeatedMessageResponse().apply { repeatedResponseMessageBody = body }
             }
     }
+
+    @Test
+    fun `cashback is already within the requested total and wrong-currency approvals cannot settle it`() =
+        runTest {
+            val params = PaymentParams(1200, "AUD", "CASH", cashBackMinor = 200)
+            val answer = approval().apply { paymentResult.amountsResp.cashBackAmount = BigDecimal("2.00") }
+            val terminal =
+                client { request ->
+                    if (request.saleToPOIRequest.paymentRequest != null) {
+                        respond { paymentResponse = answer }
+                    } else {
+                        statusReply(result(ResultType.SUCCESS), paymentBody(answer))
+                    }
+                }
+            // 12.50 exceeds the requested 12.00 even though the answer includes 2.00 in cash.
+            assertThat(terminal.pay(params, "PAY1")).isInstanceOf(TransactionOutcome.Unknown::class.java)
+            val original = RequestedPaymentAmount(params.amountMinor, params.currency)
+            answer.paymentResult.amountsResp.apply {
+                authorizedAmount = BigDecimal("12")
+                currency = "JPY"
+            }
+            assertThat(terminal.status("PAY1", payment = original)).isInstanceOf(TransactionOutcome.Unknown::class.java)
+            answer.paymentResult.amountsResp.currency = "AUD"
+            assertThat(terminal.status("PAY1", payment = original)).isInstanceOf(TransactionOutcome.Completed::class.java)
+            assertThat(sent.count { it.saleToPOIRequest.paymentRequest != null }).isEqualTo(1)
+        }
 
     @Test
     fun `cashback requests SDK total and cash fields and retains the authoritative partial answer`() =

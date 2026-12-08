@@ -18,7 +18,9 @@ import app.minimpos.app.history.HistoryAccounting
 import app.minimpos.app.history.RefundChoice
 import app.minimpos.app.history.Refundability
 import app.minimpos.app.history.RefundablePayment
+import app.minimpos.app.history.attention
 import app.minimpos.core.access.ManagerAction
+import app.minimpos.core.receipt.PlainTextReceiptRenderer
 import app.minimpos.core.receipt.ReceiptElement
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
@@ -70,6 +72,126 @@ class SplitTenderTest {
     }
 
     private fun record(id: String) = await { checkNotNull(container.sales.get(id)) }
+
+    private fun review(id: String) = (RefundablePayment.check(record(id)) as Refundability.Refundable).payment
+
+    @Test
+    fun `a skipped cash leg resumes for the outstanding tea amount only`() {
+        ringUp()
+        val id = pay(checkNotNull(session.splitStart(checkout(), Instant.now(), ZoneOffset.UTC, 500, null)))
+        assertThat(await { container.cashTenders.payExisting(id, 800, null, 800, 500) }).isTrue()
+        val tea = record(id).lines.single { it.name == "Tea" }.id
+        val choice = RefundChoice.Items(mapOf(tea to 1))
+        val payment = review(id)
+        await { container.pinManager.setPin("1357") }
+        env.updateSettings {
+            it.copy(
+                security = it.security.copy(managerRequirements = mapOf(ManagerAction.REFERENCED_REFUND.name to false)),
+            )
+        }
+        assertThat(container.storedPaymentActions.refund(payment, choice, payment.proposal(choice))).isEqualTo(RefundStarted.LEGS)
+        val run = await { container.refundLegs.state.first { it?.finished == true } }!!
+        assertThat(run.legs.last().skipped).isEqualTo(RefundLegSkip.MANAGER_APPROVAL)
+        container.refundLegs.acknowledge()
+        assertThat(record(id).sale.refundedMinor).isEqualTo(154)
+        assertThat(record(id).lines.single { it.id == tea }.refundedQuantity).isEqualTo(0)
+        assertItemAttention(id, true)
+        await {
+            container.history.prune(1, Long.MAX_VALUE)
+            container.history.clear()
+        }
+        val remaining = review(id)
+        assertThat(remaining.amountFor(choice)).isEqualTo(0)
+        assertThat(remaining.amountFor(RefundChoice.ContinueItems)).isEqualTo(246)
+        await { container.managerPin.setPin("2468") }
+        container.managerLock.unlock()
+        val resume = RefundChoice.ContinueItems
+        assertThat(container.storedPaymentActions.refund(remaining, resume, remaining.proposal(resume))).isEqualTo(RefundStarted.LEGS)
+        val done = await { container.refundLegs.state.first { it?.finished == true } }!!
+        assertThat(done.legs.single().cash).isTrue()
+        assertThat(record(id).sale.refundedMinor).isEqualTo(400)
+        assertThat(record(id).lines.single { it.id == tea }.refundedQuantity).isEqualTo(1)
+        assertThat(review(id).unfinishedItems).isNull()
+        assertItemAttention(id, false)
+        assertSplitReceiptInstruments(id)
+        for (refund in record(id).refunds) {
+            val receipt = container.receiptFactory.refund(refund, container.settingsState.value.receipt)
+            val text = PlainTextReceiptRenderer(48).render(receipt)
+            assertThat(text).contains("1 × Tea")
+            assertThat(text).contains(if (refund.cash) "2.46" else "1.54")
+            assertThat(text).doesNotContain("4.00")
+        }
+        await { container.history.clear() }
+        assertThat(await { container.sales.get(id) }).isNull()
+    }
+
+    private fun assertItemAttention(
+        id: String,
+        expected: Boolean,
+    ) = await {
+        val page = container.history.reader.page()
+        val sale =
+            page.keys
+                .mapNotNull(page::item)
+                .filterIsInstance<HistoryItem.Sale>()
+                .first { it.id == id }
+        assertThat(HistoryAccounting.needsAttention(sale)).isEqualTo(expected)
+        assertThat(container.history.attention().first()).isEqualTo(if (expected) 1 else 0)
+    }
+
+    private fun assertSplitReceiptInstruments(id: String) =
+        await {
+            val record = checkNotNull(container.sales.get(id))
+            val refund = record.refunds.single { !it.cash }
+            val tender = record.tenders.single { it.id == refund.tenderId }
+            val cases =
+                listOf(
+                    tender to "Card",
+                    tender.copy(giftCard = "SVS") to "Gift card",
+                    tender.copy(mealVoucher = "BRAZIL_PAT") to "Meal voucher",
+                )
+            for ((instrument, label) in cases) {
+                container.database.saleDao().upsertTender(instrument)
+                val offer = container.receipts.offer(StoredTransaction.Refund(refund.id)).first { it.receipt != null }
+                assertThat(checkNotNull(offer.receipt).elements.filterIsInstance<ReceiptElement.Row>().map { it.left }).contains(label)
+            }
+            container.database.saleDao().upsertTender(tender)
+        }
+
+    @Test
+    fun `unknown tea return reserves the unit even against a fresh balance snapshot`() {
+        ringUp()
+        val id = pay(checkNotNull(session.splitStart(checkout(), Instant.now(), ZoneOffset.UTC, 1300, null)))
+        val tea = record(id).lines.single { it.name == "Tea" }.id
+        val choice = RefundChoice.Items(mapOf(tea to 1))
+        val payment = review(id)
+        val first = checkNotNull(payment.requests(choice, payment.proposal(choice), "", Instant.now(), ZoneOffset.UTC)).single()
+        val repo = container.refundRecords
+        await {
+            assertThat(repo.create(first.pendingRefund("lost", 1), first.reviewedRefunds)).isTrue()
+            repo.settle("lost", RefundStatus.UNKNOWN, null, null)
+            assertThat(repo.create(first.pendingRefund("second", 2), mapOf("lost" to RefundStatus.UNKNOWN))).isFalse()
+        }
+        assertThat(review(id).amountFor(choice)).isEqualTo(0)
+        await { repo.settle("lost", RefundStatus.FAILED, null, null) }
+        assertThat(review(id).amountFor(choice)).isEqualTo(400)
+    }
+
+    @Test
+    fun `second latte returns only to the card whose latte is still outstanding`() {
+        ringUp()
+        val first = checkNotNull(SaleBook.splitBalance(checkout().totals, false).itemsFor(mapOf(0 to 1, 1 to 1)))
+        val id = pay(checkNotNull(session.splitStart(checkout(), Instant.now(), ZoneOffset.UTC, 850, first)))
+        val partial = record(id)
+        val other = checkNotNull(TenderBalance.of(partial.sale, partial.lines, partial.tenders).itemsFor(mapOf(0 to 1)))
+        pay(checkNotNull(Checkout.remainingPayment(partial.sale, 450, other)))
+        val paid = record(id)
+        val choice = RefundChoice.Items(mapOf(paid.lines.single { it.name == "Latte" }.id to 1))
+        val payment = review(id)
+        assertThat(container.storedPaymentActions.refund(payment, choice, payment.proposal(choice))).isEqualTo(RefundStarted.SINGLE)
+        await { container.operations.refundProgress.first { it is TransactionState.Finished } }
+        assertThat(review(id).proposal(choice)).containsExactly(paid.tenders.first().id, 0L, paid.tenders.last().id, 450L)
+    }
 
     @Test
     fun `equal shares freeze the sale, store each tender before sending and finish in cash with change`() {

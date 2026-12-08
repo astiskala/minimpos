@@ -34,6 +34,9 @@ object IconSize {
     /** In compact notices and the tick of a finished step. */
     val Small = 16.dp
 
+    /** Beside the explanation of a blocked action. */
+    val Blocked = 18.dp
+
     /** Beside a button label. */
     val Inline = 20.dp
 

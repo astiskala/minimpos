@@ -72,7 +72,7 @@ class MealVoucherRulesTest {
             TenderBalance(
                 totalMinor = 5_000,
                 paidMinor = 1_500,
-                lines = listOf(AllocatableLine(0, 1, 0, 5_000)),
+                lines = listOf(AllocatableLine(0, 1, 0, 3_000, mealVoucherEligible = true), AllocatableLine(1, 1, 0, 2_000)),
                 tenders =
                     listOf(
                         tender(SaleStatus.APPROVED, 1_000, authorised = 1_200, surcharge = 100, tip = 100),
@@ -81,13 +81,12 @@ class MealVoucherRulesTest {
                         tender(SaleStatus.DECLINED, 700),
                         tender(SaleStatus.APPROVED, 400, authorised = 400, voucher = null),
                     ),
-                eligibleMinor = 3_000,
             )
         assertThat(balance.voucherMinor).isEqualTo(1_500)
         assertThat(balance.voucherLimitMinor(MealVoucherScheme.EUROPE_CARD_SCHEME)).isEqualTo(1_500)
         assertThat(balance.acceptsVoucher(1_500, MealVoucherScheme.EUROPE_CARD_SCHEME)).isTrue()
         assertThat(balance.acceptsVoucher(1_501, MealVoucherScheme.EUROPE_CARD_SCHEME)).isFalse()
-        val unresolved = TenderBalance(5_000, 0, emptyList(), listOf(tender(SaleStatus.UNKNOWN, 800)), eligibleMinor = 3_000)
+        val unresolved = TenderBalance(5_000, 0, balance.lines, listOf(tender(SaleStatus.UNKNOWN, 800)))
         assertThat(unresolved.voucherMinor).isEqualTo(800)
         assertThat(unresolved.voucherLimitMinor(MealVoucherScheme.EUROPE_CARD_SCHEME)).isEqualTo(0)
         assertThat(unresolved.acceptsVoucher(100, MealVoucherScheme.EUROPE_CARD_SCHEME)).isFalse()

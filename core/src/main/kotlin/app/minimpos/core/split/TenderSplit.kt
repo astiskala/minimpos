@@ -10,12 +10,14 @@ import app.minimpos.core.refund.RefundableLine
  * @property quantity Units sold.
  * @property allocatedQuantity Units already allocated to tenders that are approved, pending or unknown.
  * @property grossMinor The line's tax-inclusive amount as sold, in minor units; tax is never recalculated.
+ * @property mealVoucherEligible Whether a voucher requiring eligible merchandise may pay for units of this line.
  */
 data class AllocatableLine(
     val lineId: Long,
     val quantity: Int,
     val allocatedQuantity: Int,
     val grossMinor: Long,
+    val mealVoucherEligible: Boolean = false,
 ) {
     /** Units not yet allocated to any tender; never negative. */
     val remainingQuantity: Int get() = (quantity - allocatedQuantity).coerceAtLeast(0)

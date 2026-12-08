@@ -385,7 +385,7 @@ fun BlockedReason(
             Icons.Outlined.Info,
             contentDescription = null,
             tint = LocalStatusColors.current.warning,
-            modifier = Modifier.size(IconSize.Small),
+            modifier = Modifier.size(IconSize.Blocked),
         )
         Spacer(Modifier.width(Spacing.Small))
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

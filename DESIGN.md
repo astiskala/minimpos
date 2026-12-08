@@ -131,6 +131,7 @@ spacing:
   screen-padding-compact: 12px
   border: 1px
   touch-target: 48px
+  blocked-reason-icon: 18px
   content-max-width: 560px
   list-max-width: 640px
 components:

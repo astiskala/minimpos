@@ -357,6 +357,8 @@
   <string name="refund_not_local">Esta venda foi realizada em outro dispositivo, portanto os itens não podem ser selecionados. Reembolse integralmente ou insira um valor.</string>
   <string name="refund_original_amount">Valor original</string>
   <string name="refund_already_refunded">Já reembolsado</string>
+  <string name="refund_items_check">Verifique o reembolso pendente no histórico antes de continuar.</string>
+  <string name="refund_items_continue">Conclua esta devolução. Só o valor restante será reembolsado.</string>
   <string name="refund_option_full">Total</string>
   <string name="refund_option_items">Itens</string>
   <string name="refund_option_amount">Valor</string>
@@ -648,8 +650,6 @@
   <string name="receipt_pre_auth_note">Mantido no cartão, ainda não cobrado</string>
   <string name="receipt_cancellation_title">CANCELAMENTO</string>
   <string name="receipt_cancelled_reference">Pagamento cancelado</string>
-  <string name="receipt_cancellation_note">Pagamento cancelado</string>
-  <string name="receipt_released">LIBERADO</string>
   <string name="receipt_amount">VALOR</string>
   <string name="receipt_tip">GORJETA</string>
   <string name="receipt_tip_total">TOTAL</string>

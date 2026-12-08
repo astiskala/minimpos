@@ -26,6 +26,7 @@ import app.minimpos.terminal.client.GiftCardPayment
 import app.minimpos.terminal.client.GiftCardUse
 import app.minimpos.terminal.client.PaymentParams
 import app.minimpos.terminal.client.RefundParams
+import app.minimpos.terminal.client.RequestedPaymentAmount
 import app.minimpos.terminal.client.StoredValueOperation
 import app.minimpos.terminal.client.StoredValueParams
 import app.minimpos.terminal.client.TerminalClient
@@ -440,7 +441,11 @@ class GiftCards(
     suspend fun recheck(groupId: String): Recheck =
         sends.recheck(unresolved = {
             val stage = unknownStage(groupId)
-            stage?.serviceId?.let { UnresolvedRequest(it, kindOf(checkNotNull(stage.category)), stage.context, record(stage.id)) }
+            stage?.serviceId?.let {
+                val kind = kindOf(checkNotNull(stage.category))
+                val payment = RequestedPaymentAmount(stage.amountMinor, stage.currency).takeIf { kind == TransactionKind.PAYMENT }
+                UnresolvedRequest(it, kind, stage.context, record(stage.id), payment)
+            }
         })
 
     /** Activity [groupId]'s stage that was sent to a terminal and whose outcome is unknown; null without one. */

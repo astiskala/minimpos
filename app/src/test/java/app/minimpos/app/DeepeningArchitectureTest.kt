@@ -520,7 +520,7 @@ class DeepeningArchitectureTest {
                 .orShould()
                 .callMethodWhere(callTo(ReceiptDelivery::class.java.name, "forget", "forgetAll"))
                 .orShould()
-                .callMethodWhere(callTo(SimulatedTerminal::class.java.name, "forget", "forgetAll"))
+                .callMethodWhere(callTo(SimulatedTerminal::class.java.name, "forget", "forgetAll", "forgetRefunds"))
 
         // A late Tap to Pay answer is the only recovery evidence; release it only after durable financial settlement.
         val lateAnswerLifetime: ArchRule =

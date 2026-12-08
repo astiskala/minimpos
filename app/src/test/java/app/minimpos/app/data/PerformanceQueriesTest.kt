@@ -6,11 +6,14 @@ import app.minimpos.app.TestEnvironment
 import app.minimpos.app.await
 import app.minimpos.app.data.db.ProductEntity
 import app.minimpos.app.data.db.RefundDao
+import app.minimpos.app.data.db.RefundEntity
+import app.minimpos.app.data.db.RefundStatus
 import app.minimpos.app.data.db.SaleDao
 import app.minimpos.app.data.db.SaleEntity
 import app.minimpos.app.data.db.SaleStatus
 import app.minimpos.app.data.db.TaxRateEntity
 import app.minimpos.app.data.repo.HistoryRepository
+import app.minimpos.app.data.repo.ItemReturnPlan
 import app.minimpos.app.data.repo.SaleEvent
 import com.google.common.truth.Truth.assertThat
 import com.tngtech.archunit.core.importer.ClassFileImporter
@@ -110,6 +113,57 @@ class PerformanceQueriesTest {
                 assertThat(db.saleDao().header("unknown")?.status).isEqualTo(SaleStatus.UNKNOWN)
                 assertThat(db.saleDao().header("recent-capture")).isNotNull()
                 assertThat(db.saleDao().header("recent-599")).isNotNull()
+            }
+        } finally {
+            env.close()
+        }
+    }
+
+    @Test
+    fun `an unfinished item return is checked once across retention pages and retired as one group`() {
+        val queries = CopyOnWriteArrayList<String>()
+        val env = TestEnvironment(queryCallback = queries::add)
+        try {
+            await {
+                val db = env.container.database
+                val plan = ItemReturnPlan("group", emptyList(), mapOf("card" to 25L, "cash" to 75L)).encode()
+                val row =
+                    RefundEntity(
+                        "first",
+                        "sale",
+                        1,
+                        "R",
+                        "T",
+                        "time",
+                        "sale",
+                        "AUD",
+                        25,
+                        false,
+                        RefundStatus.REQUESTED,
+                        tenderId = "card",
+                        linesJson = plan,
+                    )
+                db.withTransaction {
+                    db.saleDao().insert(sale("sale"))
+                    db.refundDao().insert(row)
+                    repeat(520) { db.refundDao().insert(row.copy(id = "failed-$it", status = RefundStatus.FAILED, linesJson = null)) }
+                }
+                val released = mutableListOf<String>()
+                val history =
+                    HistoryRepository(db, onRefundsRemoved = { page ->
+                        assertThat(db.inTransaction()).isFalse()
+                        assertThat(page.size).isAtMost(256)
+                        released += page.map { it.id }
+                    })
+                queries.clear()
+                history.clear()
+                assertThat(queries.count { "COUNT(DISTINCT CASE" in it }).isEqualTo(1)
+                assertThat(queries.none { "SELECT * FROM sales WHERE id" in it }).isTrue()
+                assertThat(released).isEmpty()
+                db.refundDao().insert(row.copy(id = "last", tenderId = "cash", amountMinor = 75))
+                history.clear()
+                assertThat(released.toSet()).hasSize(522)
+                assertThat(db.saleDao().header("sale")).isNull()
             }
         } finally {
             env.close()

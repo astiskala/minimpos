@@ -167,16 +167,18 @@ class TerminalClient(
                         }
                 }
             onStarted(serviceId)
-            exchange.execute(
-                serviceId,
-                MessageCategoryType.PAYMENT,
-                request,
-                timeout = if (params.audioGuidance) maxOf(transactionTimeout, ACCESSIBLE_TRANSACTION_TIMEOUT) else transactionTimeout,
-            ) {
-                it.paymentResponse?.let { answer ->
-                    mapPayment(answer, money::minor)
+            val outcome =
+                exchange.execute(
+                    serviceId,
+                    MessageCategoryType.PAYMENT,
+                    request,
+                    timeout = if (params.audioGuidance) maxOf(transactionTimeout, ACCESSIBLE_TRANSACTION_TIMEOUT) else transactionTimeout,
+                ) {
+                    it.paymentResponse?.let { answer ->
+                        mapPayment(answer, money::minor)
+                    }
                 }
-            }
+            RequestedPaymentAmount(params.amountMinor, params.currency).checked(outcome)
         }
 
     /**
@@ -571,6 +573,7 @@ class TerminalClient(
      *
      * @param serviceId The ServiceID the payment or refund was sent with.
      * @param kind Whether it was a payment or a refund.
+     * @param payment Original requested amount for a payment, when known, so a contradictory approval stays unknown.
      * @return [TransactionOutcome.Completed] with the original result; otherwise [TransactionOutcome.Unknown] with why:
      *   [Fault.StillInProgress] while the transaction is still in progress, and [Fault.NoRecord] when the terminal has
      *   no record of it, which this later check cannot tell apart from a record it no longer keeps or a check reaching
@@ -579,9 +582,10 @@ class TerminalClient(
     suspend fun status(
         serviceId: String,
         kind: TransactionKind = TransactionKind.PAYMENT,
+        payment: RequestedPaymentAmount? = null,
     ): TransactionOutcome =
         when (val check = exchange.checkStatus(serviceId, kind.category())) {
-            is TerminalExchange.StatusCheck.Settled -> check.outcome
+            is TerminalExchange.StatusCheck.Settled -> payment?.checked(check.outcome) ?: check.outcome
             TerminalExchange.StatusCheck.NotFound -> TransactionOutcome.Unknown(Fault.NoRecord)
             TerminalExchange.StatusCheck.InProgress -> TransactionOutcome.Unknown(Fault.StillInProgress)
             is TerminalExchange.StatusCheck.NoAnswer -> TransactionOutcome.Unknown(check.fault)
@@ -773,24 +777,20 @@ class TerminalClient(
 
         /**
          * The payment [response] said; null when it has no result this version can read (missing, or a value it does
-         * not know), which leaves the payment unknown rather than declined.
+         * not know), or a partial approval without a usable authorized amount. An unreadable answer needs recovery.
          */
         internal fun mapPayment(
             response: PaymentResponse,
             minor: (BigDecimal?, String?) -> Long?,
         ): TransactionDetails? {
-            if (response.response?.result == null) return null
+            val result = response.response?.result ?: return null
+            val amounts = response.paymentResult?.amountsResp
+            val authorised = minor(amounts?.authorizedAmount, amounts?.currency)
+            if (result == ResultType.PARTIAL && (authorised == null || authorised <= 0)) return null
             val additional = AdditionalResponseParser.parse(response.response?.additionalResponse)
             val card = response.paymentResult?.paymentInstrumentData?.cardData
             val storedId =
                 additional[NexoVocabulary.TOKENIZATION_STORED_PAYMENT_METHOD_ID] ?: additional[NexoVocabulary.RECURRING_DETAIL_REFERENCE]
-            val online = response.paymentResult?.isOnlineFlag != false && additional[NexoVocabulary.OFFLINE] != "true"
-            val offlineMode =
-                when {
-                    online -> OfflineProcessingMode.ONLINE
-                    !additional[NexoVocabulary.OFFLINE_AUTH_CODE].isNullOrBlank() -> OfflineProcessingMode.OFFLINE_EMV
-                    else -> OfflineProcessingMode.STORE_AND_FORWARD
-                }
             return details(
                 response = response.response,
                 additional = additional,
@@ -812,7 +812,7 @@ class TerminalClient(
                         ?.toString()
                         ?: additional[NexoVocabulary.INSTALLMENTS]?.trim()?.takeIf { count -> count.toIntOrNull()?.let { it > 1 } == true },
                 returnedPlanId = response.paymentResult?.instalment?.planID,
-                amountMinor = minor(response.paymentResult?.amountsResp?.authorizedAmount, response.paymentResult?.amountsResp?.currency),
+                amountMinor = authorised,
                 tipMinor = minor(response.paymentResult?.amountsResp?.tipAmount, response.paymentResult?.amountsResp?.currency),
                 surchargeMinor = minor(response.paymentResult?.amountsResp?.totalFeesAmount, response.paymentResult?.amountsResp?.currency),
                 cashBackMinor = minor(response.paymentResult?.amountsResp?.cashBackAmount, response.paymentResult?.amountsResp?.currency),
@@ -831,9 +831,21 @@ class TerminalClient(
                         Tokenization(storedPaymentMethodId = it)
                     },
                 givingServiceId = additional[NexoVocabulary.ADYEN_GIVING_SERVICE_ID]?.trim()?.ifEmpty { null },
-                offlineMode = offlineMode,
+                offlineMode = offlineMode(response, additional),
                 unconfirmedBatchCount = additional[NexoVocabulary.UNCONFIRMED_BATCH_COUNT]?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
             )
+        }
+
+        private fun offlineMode(
+            response: PaymentResponse,
+            additional: Map<String, String>,
+        ): OfflineProcessingMode {
+            val online = response.paymentResult?.isOnlineFlag != false && additional[NexoVocabulary.OFFLINE] != "true"
+            return when {
+                online -> OfflineProcessingMode.ONLINE
+                !additional[NexoVocabulary.OFFLINE_AUTH_CODE].isNullOrBlank() -> OfflineProcessingMode.OFFLINE_EMV
+                else -> OfflineProcessingMode.STORE_AND_FORWARD
+            }
         }
 
         /**

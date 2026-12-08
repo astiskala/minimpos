@@ -4,7 +4,6 @@ import app.minimpos.app.data.db.GiftCardStage
 import app.minimpos.app.data.db.GiftCardStatus
 import app.minimpos.app.data.db.RefundEntity
 import app.minimpos.app.data.db.RefundRoute
-import app.minimpos.app.data.db.RefundStatus
 import app.minimpos.app.data.db.SaleEntity
 import app.minimpos.app.data.db.SaleLineEntity
 import app.minimpos.app.data.db.SaleRoute
@@ -13,6 +12,7 @@ import app.minimpos.app.data.db.SaleWithLines
 import app.minimpos.app.data.db.TenderKind
 import app.minimpos.app.data.db.route
 import app.minimpos.app.data.repo.GiftCardActivity
+import app.minimpos.app.data.repo.ItemReturnPlan
 import app.minimpos.app.data.repo.ReceiptLinesJson
 import app.minimpos.app.data.settings.ReceiptSettings
 import app.minimpos.app.history.HistoryReport
@@ -96,7 +96,7 @@ data class ReceiptTexts(
     val simulationNote: String = "Simulation only. No money moved.",
     val demoLink: String = "Demo link",
     val standing: (PaymentStanding) -> String?,
-    val refund: (RefundStatus) -> String?,
+    val refund: (RefundEntity) -> String?,
     val report: (ReportText) -> String,
     val giftCardStage: (GiftCardStage) -> String = { it.name },
     val giftCardTitle: String = "GIFT CARD",
@@ -246,13 +246,16 @@ class ReceiptFactory(
      * The receipt of [refund], referring to the original sale by its merchant reference (or, for a payment known only
      * from its QR code without one, its transaction ID). The cancellation of a pre-authorisation is labelled as one; an
      * unreferenced refund names no original, only that it has none and why it was made. [logo] is current, or null.
+     * [tender] identifies the original payment instrument on a split item leg when the local tender is available.
      */
     fun refund(
         refund: RefundEntity,
         settings: ReceiptSettings,
         logo: MonoBitmap? = null,
+        tender: SaleTenderEntity? = null,
     ): ReceiptDocument {
         val resolved = current
+        val plan = ItemReturnPlan.decode(refund.linesJson)
         val receipt =
             RefundReceipt(
                 reference = refund.merchantReference,
@@ -260,14 +263,24 @@ class ReceiptFactory(
                     (refund.originalReference ?: refund.originalTransactionId).takeUnless { refund.route == RefundRoute.UNREFERENCED },
                 dateTime = formatDateTime(refund.createdAt),
                 items =
-                    ReceiptLinesJson.decodeRefunded(refund.linesJson).map {
+                    (plan?.lines ?: ReceiptLinesJson.decodeRefunded(refund.linesJson)).map {
                         ReceiptItem(it.name, it.quantity, it.unitPriceMinor, it.grossMinor, it.taxRateMilliPercent)
                     },
                 amount = refund.amountMinor,
+                splitTender =
+                    plan?.let {
+                        when (tender?.receiptKind) {
+                            ReceiptTenderKind.GIFT_CARD -> resolved.labels.tenderGiftCard
+                            ReceiptTenderKind.MEAL_VOUCHER -> resolved.labels.tenderMealVoucher
+                            ReceiptTenderKind.CASH -> resolved.labels.tenderCash
+                            ReceiptTenderKind.CARD -> resolved.labels.tenderCard
+                            null -> if (refund.route == RefundRoute.CASH) resolved.labels.tenderCash else resolved.labels.partialRefund
+                        }
+                    },
                 cardReceipt = ReceiptLinesJson.decode(refund.customerReceiptJson),
                 cancellation = refund.cancellation,
                 full = refund.full,
-                standingNote = if (refund.route == RefundRoute.CASH) resolved.labels.cashReturned else resolved.refund(refund.status),
+                standingNote = if (refund.route == RefundRoute.CASH) resolved.labels.cashReturned else resolved.refund(refund),
                 surchargeMinor = refund.surchargeMinor,
                 tipMinor = refund.tipMinor,
                 unreferencedNotes = if (refund.route == RefundRoute.UNREFERENCED) resolved.unreferenced(refund) else emptyList(),
@@ -425,12 +438,15 @@ internal fun receiptTenders(record: SaleWithLines): List<ReceiptTender> =
             ReceiptTender(ReceiptTenderKind.CASH, null, tender.requestedMinor, tender.cashReceivedMinor, tender.changeMinor)
         } else {
             val detail = tender.cardText
-            val kind =
-                when {
-                    tender.giftCard != null -> ReceiptTenderKind.GIFT_CARD
-                    tender.mealVoucher != null -> ReceiptTenderKind.MEAL_VOUCHER
-                    else -> ReceiptTenderKind.CARD
-                }
-            ReceiptTender(kind, detail, tender.authorisedMinor ?: tender.requestedMinor)
+            ReceiptTender(tender.receiptKind, detail, tender.authorisedMinor ?: tender.requestedMinor)
         }
+    }
+
+/** Original tender classification shared by sale and refund receipts. */
+internal val SaleTenderEntity.receiptKind: ReceiptTenderKind get() =
+    when {
+        kind == TenderKind.CASH -> ReceiptTenderKind.CASH
+        giftCard != null -> ReceiptTenderKind.GIFT_CARD
+        mealVoucher != null -> ReceiptTenderKind.MEAL_VOUCHER
+        else -> ReceiptTenderKind.CARD
     }

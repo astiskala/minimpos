@@ -135,9 +135,16 @@ internal class TerminalExchange(
         serviceId: String,
         category: MessageCategoryType,
     ): StatusCheck {
-        val sent = transport.send(wrap(statusRequest(serviceId, category)), shortTimeout)
+        val request = statusRequest(serviceId, category)
+        val sent = transport.send(wrap(request), shortTimeout)
+        val answer =
+            readTerminalAnswer(sent) { reply ->
+                reply.transactionStatusResponse.takeIf {
+                    answers(reply.messageHeader, request.messageHeader.serviceID, MessageCategoryType.TRANSACTION_STATUS)
+                }
+            }
         val status =
-            when (val answer = readTerminalAnswer(sent) { it.transactionStatusResponse }) {
+            when (answer) {
                 is TerminalAnswer.Unread -> return StatusCheck.NoAnswer(answer.fault)
                 is TerminalAnswer.Read -> answer.body
             }

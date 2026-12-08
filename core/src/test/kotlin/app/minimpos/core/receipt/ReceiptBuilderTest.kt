@@ -419,11 +419,16 @@ class ReceiptBuilderTest {
             Row("Card", "**** 9999"),
             Text("Thank you!", Align.CENTER),
         )
+        val split = builder().refund(refund.copy(amount = 154, splitTender = "Card"))
+        assertThat(
+            split.elements,
+        ).containsAtLeast(Text("1 x Flat white"), Row("Card", "$1.54"), Row("REFUND TOTAL", "$1.54", TextStyle.BOLD))
+        assertThat(split.elements).doesNotContain(Row("Flat white", "$4.50"))
         val partial =
             ReceiptBuilder(branding.copy(footer = ""), ReceiptOptions(showReferences = false), ReceiptLabels(), money)
                 .refund(refund.copy(items = emptyList(), cardReceipt = emptyList(), standingNote = null))
         assertThat(partial.elements).contains(Text("Partial refund"))
-        assertThat(partial.elements.filterIsInstance<Row>().map { it.left }).doesNotContain("Reference")
+        assertThat(partial.elements.filterIsInstance<Row>().map { it.right }).containsNoneOf("MP-R1", "MP-1")
         val fullEmptyItems =
             ReceiptBuilder(ReceiptBranding(), ReceiptOptions(), ReceiptLabels(refundTitle = ""), money)
                 .refund(refund.copy(items = emptyList(), full = true))
@@ -485,7 +490,7 @@ class ReceiptBuilderTest {
     }
 
     @Test
-    fun `cancellation receipts say the pre-authorisation was released`() {
+    fun `cancellation receipts describe the request without claiming funds were released`() {
         val cancellation =
             RefundReceipt(
                 reference = "C-1",
@@ -495,14 +500,15 @@ class ReceiptBuilderTest {
                 amount = 20_000,
                 cardReceipt = emptyList(),
                 cancellation = true,
+                standingNote = "Cancellation result unknown",
             )
         val doc = builder().refund(cancellation)
         assertThat(doc.elements)
             .containsAtLeast(
                 Text("CANCELLATION", Align.CENTER, TextStyle.BOLD),
-                Row("Canceled payment", "MP-1"),
-                Text("Payment canceled"),
-                Row("RELEASED", "$200.00", TextStyle.BOLD),
+                Row("Original sale", "MP-1"),
+                Row("AMOUNT", "$200.00", TextStyle.BOLD),
+                Text("Cancellation result unknown", Align.CENTER, TextStyle.BOLD),
             ).inOrder()
         assertThat(doc.elements).containsNoneOf(Text("Partial refund"), Text("REFUND", Align.CENTER, TextStyle.BOLD))
     }

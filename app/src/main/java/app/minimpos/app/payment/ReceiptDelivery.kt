@@ -1,6 +1,7 @@
 package app.minimpos.app.payment
 
 import app.minimpos.app.data.db.Failure
+import app.minimpos.app.data.db.RefundEntity
 import app.minimpos.app.data.db.SaleEntity
 import app.minimpos.app.data.db.SaleRoute
 import app.minimpos.app.data.db.SetupProblem
@@ -15,6 +16,7 @@ import app.minimpos.app.data.settings.AppSettings
 import app.minimpos.app.data.settings.EmailCapture
 import app.minimpos.app.data.settings.MerchantCopyPolicy
 import app.minimpos.app.data.settings.ReceiptLogoStore
+import app.minimpos.app.data.settings.ReceiptSettings
 import app.minimpos.app.data.settings.SettingsRepository
 import app.minimpos.app.email.ReceiptEmailer
 import app.minimpos.app.history.HistoryAccounting
@@ -31,6 +33,7 @@ import app.minimpos.app.terminal.Attempt
 import app.minimpos.app.terminal.TerminalGateway
 import app.minimpos.app.terminal.TerminalStatus
 import app.minimpos.core.access.ManagerAction
+import app.minimpos.core.logo.MonoBitmap
 import app.minimpos.core.receipt.ReceiptCopy
 import app.minimpos.core.receipt.ReceiptDocument
 import app.minimpos.terminal.client.PrintOutcome
@@ -402,7 +405,7 @@ class ReceiptDelivery(
     private fun refundOffer(refundId: String): Flow<ReceiptOffer> {
         val documents =
             combine(records.refunds.observe(refundId), documentSettings) { refund, (receipt, _, logo) ->
-                refund?.let { it to receipts.refund(it, receipt, logo) }
+                refund?.let { it to refundDocument(it, receipt, logo) }
             }.flowOn(cpu)
         return combine(documents, emailSettings, capabilities) { documents, (email, _), (printer, share) ->
             ReceiptOffer(
@@ -494,7 +497,7 @@ class ReceiptDelivery(
     private suspend fun printRefund(refundId: String): ReceiptPrint {
         val current = settings.current()
         val refund = records.refunds.get(refundId) ?: return ReceiptPrint(ActionResult.Missing)
-        return print(withContext(cpu) { receipts.refund(refund, current.receipt, logos?.current()) }, current)
+        return print(withContext(cpu) { refundDocument(refund, current.receipt, logos?.current()) }, current)
     }
 
     /** Prints [document], preserving the first skipped-logo notice for the sample receipt in Settings too. */
@@ -519,8 +522,24 @@ class ReceiptDelivery(
         to: String,
     ): ActionResult {
         val refund = records.refunds.get(refundId) ?: return ActionResult.Missing
-        val document = withContext(cpu) { receipts.refund(refund, settings.current().receipt, logos?.current()) }
+        val document = withContext(cpu) { refundDocument(refund, settings.current().receipt, logos?.current()) }
         return emailer.send(to, document, refund.merchantReference, ReceiptKind.of(refund))
+    }
+
+    private suspend fun refundDocument(
+        refund: RefundEntity,
+        settings: ReceiptSettings,
+        logo: MonoBitmap?,
+    ): ReceiptDocument {
+        val tender =
+            if (refund.saleId != null &&
+                refund.tenderId != null
+            ) {
+                records.sales.receiptTender(refund.saleId, refund.tenderId)
+            } else {
+                null
+            }
+        return receipts.refund(refund, settings, logo, tender)
     }
 
     /** Sends a short test email to [to], to check the SMTP settings. */

@@ -47,6 +47,7 @@ class RecoveryIntegrityTest {
     private suspend fun check(
         kind: TransactionKind,
         returned: MessageCategoryType = checkNotNull(categories[kind]),
+        header: MessageHeader? = null,
         alter: TransactionStatusResponse.() -> Unit = {},
     ): TransactionOutcome {
         val client =
@@ -70,13 +71,34 @@ class RecoveryIntegrityTest {
                             }
                         Delivery.Answered(
                             TerminalAPIResponse().apply {
-                                saleToPOIResponse = SaleToPOIResponse().apply { transactionStatusResponse = status }
+                                saleToPOIResponse =
+                                    SaleToPOIResponse().apply {
+                                        messageHeader = header
+                                        transactionStatusResponse = status
+                                    }
                             },
                         )
                     },
             )
         return client.status("ORIGINAL", kind)
     }
+
+    @Test
+    fun `a status answer from another terminal cannot settle the payment`() =
+        runTest {
+            val other = MessageHeader().apply { poiid = "OTHER" }
+            assertThat(check(TransactionKind.PAYMENT, header = other)).isInstanceOf(TransactionOutcome.Unknown::class.java)
+        }
+
+    @Test
+    fun `a repeated partial approval without its amount leaves the payment unknown`() =
+        runTest {
+            val outcome =
+                check(TransactionKind.PAYMENT) {
+                    repeatedMessageResponse.repeatedResponseMessageBody.paymentResponse.response.result = ResultType.PARTIAL
+                }
+            assertThat(outcome).isInstanceOf(TransactionOutcome.Unknown::class.java)
+        }
 
     @Test
     fun `status recovery reads only the original message category`() =

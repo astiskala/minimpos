@@ -6,6 +6,7 @@ import app.minimpos.app.data.db.StoredReason
 import app.minimpos.app.terminal.Attempt
 import app.minimpos.app.terminal.TerminalGateway
 import app.minimpos.core.payment.PaymentContext
+import app.minimpos.terminal.client.RequestedPaymentAmount
 import app.minimpos.terminal.client.TransactionKind
 import app.minimpos.terminal.client.TransactionOutcome
 import kotlinx.coroutines.CoroutineScope
@@ -37,12 +38,14 @@ internal interface TerminalRecord {
  * @property kind The message category it was sent with, which the status check asks for.
  * @property context Its original connection context; null when none was recorded.
  * @property record Where the answer is stored.
+ * @property payment Frozen monetary facts of a payment; null for other categories.
  */
 internal class UnresolvedRequest(
     val serviceId: String,
     val kind: TransactionKind,
     val context: PaymentContext?,
     val record: TerminalRecord,
+    val payment: RequestedPaymentAmount? = null,
 )
 
 /**
@@ -152,7 +155,7 @@ internal class TerminalSends(
     ): Recheck =
         rechecks.withLock {
             val request = unresolved() ?: return@withLock Recheck.Settled
-            val attempt = gateway.status(request.serviceId, request.kind, request.context)
+            val attempt = gateway.status(request.serviceId, request.kind, request.context, request.payment)
             val outcome =
                 when (attempt) {
                     is Attempt.NotSetUp -> return@withLock Recheck.StillUnknown(Failure.NotSetUp(attempt.problem))

@@ -357,6 +357,8 @@
   <string name="refund_not_local">Esta venta se realizó en otro dispositivo, por lo que no se pueden seleccionar artículos. Reembolso total o ingrese un monto.</string>
   <string name="refund_original_amount">Importe original</string>
   <string name="refund_already_refunded">Ya reembolsado</string>
+  <string name="refund_items_check">Revisa el reembolso pendiente en el historial antes de continuar.</string>
+  <string name="refund_items_continue">Completa esta devolución. Solo se reembolsará lo que falta.</string>
   <string name="refund_option_full">Total</string>
   <string name="refund_option_items">Artículos</string>
   <string name="refund_option_amount">Importe</string>
@@ -648,8 +650,6 @@
   <string name="receipt_pre_auth_note">Retenido en la tarjeta, aún no cargado</string>
   <string name="receipt_cancellation_title">CANCELACIÓN</string>
   <string name="receipt_cancelled_reference">Pago cancelado</string>
-  <string name="receipt_cancellation_note">Pago cancelado</string>
-  <string name="receipt_released">LIBERADO</string>
   <string name="receipt_amount">IMPORTE</string>
   <string name="receipt_tip">PROPINA</string>
   <string name="receipt_tip_total">TOTAL</string>

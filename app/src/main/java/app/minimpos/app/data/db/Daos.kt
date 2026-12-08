@@ -261,6 +261,13 @@ interface SaleDao {
     )
     suspend fun historyTenders(ids: List<String>): List<SaleTenderEntity>
 
+    /** Original tender facts for a refund receipt; no sale relation or unrelated tenders are loaded. */
+    @Query("SELECT * FROM sale_tenders WHERE saleId = :saleId AND id = :tenderId")
+    suspend fun receiptTender(
+        saleId: String,
+        tenderId: String,
+    ): SaleTenderEntity?
+
     /** One representative per distinct method; the covering index avoids materializing the full sales table. */
     @Query("SELECT MIN(id) FROM sales GROUP BY paymentBrand, paymentMethodVariant, requestedWallet")
     suspend fun historyMethodIds(): List<String>
@@ -448,6 +455,43 @@ interface RefundDao {
     /** Original sales still referenced by any retained refund among [saleIds]. */
     @Query("SELECT DISTINCT saleId FROM refunds WHERE saleId IN (:saleIds)")
     suspend fun referencedSales(saleIds: List<String>): List<String>
+
+    /** Sales in this maintenance batch whose split item return legs must be retired together. */
+    @Query("SELECT DISTINCT saleId FROM refunds WHERE saleId IN (:saleIds) AND linesJson LIKE '{%'")
+    suspend fun itemPlanSales(saleIds: List<String>): List<String>
+
+    /** One summary per non-failed item plan, in bounded pages ordered by the frozen plan JSON and sale ID. */
+    @Query(
+        """SELECT saleId, linesJson, COUNT(DISTINCT CASE WHEN status = 'REQUESTED' THEN tenderId END) AS accepted,
+        MAX(status IN ('PENDING','UNKNOWN')) AS unresolved FROM refunds
+        WHERE saleId IN (:ids) AND linesJson LIKE '{%' AND status != 'FAILED' AND cancellation = 0
+        AND (saleId > :afterSale OR (saleId = :afterSale AND linesJson > :afterPlan))
+        GROUP BY saleId, linesJson ORDER BY saleId, linesJson LIMIT :limit""",
+    )
+    suspend fun planStatuses(
+        ids: List<String>,
+        afterSale: String,
+        afterPlan: String,
+        limit: Int,
+    ): List<PlanStatus>
+
+    /** Whether a sale has a newer or unresolved refund preventing retirement of the whole group. */
+    @Query(
+        """SELECT EXISTS(SELECT 1 FROM refunds WHERE saleId = :saleId AND
+        (createdAt >= :before OR processedAt >= :before OR status IN ('PENDING','UNKNOWN') OR cancelStatus IN ('SENDING','UNKNOWN')))""",
+    )
+    suspend fun retainsRefund(
+        saleId: String,
+        before: Long,
+    ): Boolean
+
+    /** Receipt-free deletion batch for one already checked group, in primary-key order. */
+    @Query("SELECT id, serviceId FROM refunds WHERE saleId = :saleId AND id > :after ORDER BY id LIMIT :limit")
+    suspend fun groupRefunds(
+        saleId: String,
+        after: String,
+        limit: Int,
+    ): List<RemovedRefund>
 
     /** Lightweight refunds with these [ids]; receipt payloads are omitted. */
     @Query(

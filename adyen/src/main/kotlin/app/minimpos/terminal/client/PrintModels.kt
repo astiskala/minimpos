@@ -118,9 +118,10 @@ sealed interface PrintJob {
 }
 
 /** [this] as the nexo `PrintOutput` of a print request (response mode `PrintEnd`). */
-internal fun PrintJob.toNexo(): PrintOutput =
+internal fun PrintJob.toNexo(continues: Boolean): PrintOutput =
     PrintOutput().apply {
         responseMode = ResponseModeType.PRINT_END
+        if (continues) setIntegratedPrintFlag(true)
         when (val job = this@toNexo) {
             is PrintJob.Text -> {
                 documentQualifier = DocumentQualifierType.DOCUMENT

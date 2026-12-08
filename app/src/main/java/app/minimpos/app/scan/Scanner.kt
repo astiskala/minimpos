@@ -310,22 +310,15 @@ internal class BarcodeAnalyzer(
             val now = clock()
             if (now - lastAnalyzed < ANALYSIS_INTERVAL_MILLIS) return
             lastAnalyzed = now
-            val plane = image.planes[0]
-            val buffer = plane.buffer
-            val length = buffer.remaining()
-            if (luminance.size != length) luminance = ByteArray(length)
-            buffer.get(luminance)
-            val data = luminance
             val width = image.width
             val height = image.height
-            // Rows of the Y plane are rowStride bytes apart, which can be more than the image width; the source crops to it.
-            val stride = plane.rowStride
-            val source = PlanarYUVLuminanceSource(data, stride, height, 0, 0, width, height, false)
+            val data = readLuminance(image.planes[0], width, height)
+            val source = PlanarYUVLuminanceSource(data, width, height, 0, 0, width, height, false)
             val text =
                 decode(source)
                     ?: if (rotateForLinear) {
                         decode(
-                            PlanarYUVLuminanceSource(rotate(data, stride, width, height), height, width, 0, 0, height, width, false),
+                            PlanarYUVLuminanceSource(rotate(data, width, height), height, width, 0, 0, height, width, false),
                         )
                     } else {
                         null
@@ -341,6 +334,27 @@ internal class BarcodeAnalyzer(
         }
     }
 
+    // Pack the Y plane as we copy it: ZXing can return this array directly instead of allocating a cropped matrix.
+    private fun readLuminance(
+        plane: ImageProxy.PlaneProxy,
+        width: Int,
+        height: Int,
+    ): ByteArray {
+        if (luminance.size != width * height) luminance = ByteArray(width * height)
+        val buffer = plane.buffer
+        val stride = plane.rowStride
+        if (stride == width) {
+            buffer.get(luminance)
+        } else {
+            val start = buffer.position()
+            repeat(height) { y ->
+                buffer.position(start + y * stride)
+                buffer.get(luminance, y * width, width)
+            }
+        }
+        return luminance
+    }
+
     private fun decode(source: LuminanceSource): String? =
         try {
             reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
@@ -354,14 +368,13 @@ internal class BarcodeAnalyzer(
     /** Rotates the luminance plane 90° so barcodes held across the camera's long axis can be read. */
     private fun rotate(
         data: ByteArray,
-        stride: Int,
         width: Int,
         height: Int,
     ): ByteArray {
         if (rotated.size != width * height) rotated = ByteArray(width * height)
         for (y in 0..<height) {
             for (x in 0..<width) {
-                rotated[x * height + (height - 1 - y)] = data[y * stride + x]
+                rotated[x * height + (height - 1 - y)] = data[y * width + x]
             }
         }
         return rotated

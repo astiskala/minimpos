@@ -146,6 +146,9 @@ class HistorySearchViewModelTest {
                             .id != lastId
                     }
                 assertThat(page.days.sumOf { it.items.size }).isAtMost(100)
+                page.days.forEach { result ->
+                    assertThat(result.totals.saleCount).isEqualTo(if (result.date == first.days.single().date) 261 else 1)
+                }
                 seen += page.days.flatMap { it.items }.map { it.id }
             }
             assertThat(seen).hasSize(270)

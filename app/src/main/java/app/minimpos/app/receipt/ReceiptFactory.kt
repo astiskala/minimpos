@@ -140,11 +140,14 @@ class ReceiptFactory(
         return DailyReport.document(report, settings, resolved.locale, resolved.report)
     }
 
-    /** [epochMillis] as a short localised date and time, as printed on receipts and shown in history. */
-    fun formatDateTime(epochMillis: Long): String =
+    /** [epochMillis] in [locale] and the current time zone, as printed on receipts and shown in history. */
+    fun formatDateTime(
+        epochMillis: Long,
+        locale: Locale,
+    ): String =
         DateTimeFormatter
             .ofLocalizedDateTime(FormatStyle.SHORT)
-            .withLocale(current.locale)
+            .withLocale(locale)
             .format(Instant.ofEpochMilli(epochMillis).atZone(zone()))
 
     /**
@@ -175,7 +178,7 @@ class ReceiptFactory(
             SaleReceipt(
                 reference = sale.merchantReference,
                 customerReference = sale.customerReference,
-                dateTime = formatDateTime(sale.createdAt),
+                dateTime = formatDateTime(sale.createdAt, resolved.locale),
                 mode = mode,
                 items =
                     lines.map {
@@ -187,7 +190,7 @@ class ReceiptFactory(
                 approved = standing.approved,
                 cardReceipt = cardReceipt(record, copy),
                 refundQr = RefundablePayment.qrCode(record),
-                cardSaved = sale.storedPaymentMethodId != null,
+                cardSaved = sale.tokenizationRequested && !sale.storedPaymentMethodId.isNullOrBlank(),
                 preAuthorisation = standing.preAuthorisation,
                 tip =
                     when {
@@ -197,7 +200,7 @@ class ReceiptFactory(
                     },
                 heldNow = standing.heldNowMinor,
                 captured = standing.capturedMinor,
-                unpaidLink = standing.unpaidLink?.let { UnpaidLink(it, standing.linkExpiresAt?.let(::formatDateTime)) },
+                unpaidLink = standing.unpaidLink(resolved.locale),
                 paidOnline = standing.paidOnline,
                 standingNote = resolved.standing(standing.standing),
                 holdCancelled = standing.standing == PaymentStanding.HOLD_CANCELLED,
@@ -219,6 +222,9 @@ class ReceiptFactory(
         val branding = if (ReceiptKind.of(standing) == ReceiptKind.CASHOUT) settings.copy(title = resolved.cashoutTitle) else settings
         return builder(branding, currency, resolved, simulated, logo).sale(receipt, copy)
     }
+
+    private fun ReceiptStanding.unpaidLink(locale: Locale): UnpaidLink? =
+        unpaidLink?.let { link -> UnpaidLink(link, linkExpiresAt?.let { formatDateTime(it, locale) }) }
 
     private fun breakdown(lines: List<SaleLineEntity>): List<TaxBreakdown> =
         lines
@@ -261,7 +267,7 @@ class ReceiptFactory(
                 reference = refund.merchantReference,
                 originalReference =
                     (refund.originalReference ?: refund.originalTransactionId).takeUnless { refund.route == RefundRoute.UNREFERENCED },
-                dateTime = formatDateTime(refund.createdAt),
+                dateTime = formatDateTime(refund.createdAt, resolved.locale),
                 items =
                     (plan?.lines ?: ReceiptLinesJson.decodeRefunded(refund.linesJson)).map {
                         ReceiptItem(it.name, it.quantity, it.unitPriceMinor, it.grossMinor, it.taxRateMilliPercent)
@@ -303,7 +309,7 @@ class ReceiptFactory(
             GiftCardReceipt(
                 title = "${resolved.giftCardTitle} · ${resolved.giftCardStage(activity.kind)}",
                 reference = main.merchantReference,
-                dateTime = formatDateTime(activity.createdAt),
+                dateTime = formatDateTime(activity.createdAt, resolved.locale),
                 card =
                     listOfNotNull(
                         activity.stages.firstNotNullOfOrNull { it.providerCode }?.uppercase(),
@@ -347,16 +353,11 @@ class ReceiptFactory(
         val coffeeLine = if (mode == TaxMode.EXCLUSIVE) coffeeAmounts.net else coffeeAmounts.gross
         val customLine = if (mode == TaxMode.EXCLUSIVE) customAmounts.net else customAmounts.gross
         val amounts = coffeeAmounts + customAmounts
-        val dateTime =
-            DateTimeFormatter
-                .ofLocalizedDateTime(FormatStyle.SHORT)
-                .withLocale(resolved.locale)
-                .format(Instant.ofEpochMilli(System.currentTimeMillis()).atZone(zone()))
         val receipt =
             SaleReceipt(
                 reference = SAMPLE_REFERENCE,
                 customerReference = SAMPLE_CUSTOMER.takeIf { withCustomerReference },
-                dateTime = dateTime,
+                dateTime = formatDateTime(System.currentTimeMillis(), resolved.locale),
                 mode = mode,
                 items =
                     listOf(

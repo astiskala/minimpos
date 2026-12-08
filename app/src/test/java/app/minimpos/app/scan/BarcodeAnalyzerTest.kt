@@ -23,15 +23,23 @@ class BarcodeAnalyzerTest {
                 if (index % stride < width && matrix[index % stride, index / stride]) 0 else 255.toByte()
             }
 
-        fun frame(bytes: ByteArray): ImageProxy {
+        fun frame(
+            bytes: ByteArray,
+            rowStride: Int = stride,
+        ): ImageProxy {
+            // Plane buffers need not start at zero or include the padding after the last row.
+            val buffer = ByteBuffer.allocate(1 + rowStride * (width - 1) + width)
+            buffer.position(1)
+            buffer.put(bytes, 0, buffer.remaining())
+            buffer.position(1)
             val plane =
                 Proxy.newProxyInstance(
                     ImageProxy.PlaneProxy::class.java.classLoader,
                     arrayOf(ImageProxy.PlaneProxy::class.java),
                 ) { _, method, _ ->
                     when (method.name) {
-                        "getBuffer" -> ByteBuffer.wrap(bytes)
-                        "getRowStride" -> stride
+                        "getBuffer" -> buffer
+                        "getRowStride" -> rowStride
                         "getPixelStride" -> 1
                         else -> error(method.name)
                     }
@@ -65,7 +73,8 @@ class BarcodeAnalyzerTest {
             analyzer.analyze(frame(ByteArray(stride * width) { 255.toByte() }))
         }
         now += 100
-        analyzer.analyze(frame(pixels))
+        val packed = ByteArray(width * width) { i -> pixels[i / width * stride + i % width] }
+        analyzer.analyze(frame(packed, width))
         assertThat(codes).containsExactly("MPR1*scanner-test", "MPR1*scanner-test")
         assertThat(closed).isEqualTo(7)
     }

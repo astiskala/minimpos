@@ -101,13 +101,16 @@ class ReceiptServicesTest {
     private fun store() = await { container.sales.createPending(sale, lines) }
 
     /** A factory outside the container: Australian English formatting, default labels and no standing or refund notes. */
-    private fun factory(zone: ZoneId = ZoneId.systemDefault()) =
-        ReceiptFactory(
-            { _ ->
-                ReceiptTexts(ReceiptLabels(), Locale.forLanguageTag("en-AU"), standing = { null }, refund = { null }, report = { it.name })
-            },
-            { zone },
-        )
+    private fun factory(
+        zone: ZoneId = ZoneId.systemDefault(),
+        onTexts: () -> Unit = {},
+    ) = ReceiptFactory(
+        { _ ->
+            onTexts()
+            ReceiptTexts(ReceiptLabels(), Locale.forLanguageTag("en-AU"), standing = { null }, refund = { null }, report = { it.name })
+        },
+        { zone },
+    )
 
     @Test
     fun `receipt email builds QR images and bodies on its CPU dispatcher before delivery`() {
@@ -159,9 +162,11 @@ class ReceiptServicesTest {
 
     @Test
     fun `sale receipts carry lines, tax and the refund QR code`() {
-        val factory = factory(zone = ZoneOffset.UTC)
+        var textReads = 0
+        val factory = factory(zone = ZoneOffset.UTC) { textReads++ }
         val record = SaleWithLines(sale, lines)
         val customer = factory.sale(record, ReceiptSettings(businessName = "Cafe", addressLines = "1 St\n2 Ave"))
+        assertThat(textReads).isEqualTo(1)
         assertThat(customer.elements).contains(ReceiptElement.Row("Includes GST 10%", "$0.82"))
         assertThat(customer.elements).contains(ReceiptElement.Text("APPROVED", Align.CENTER, TextStyle.BOLD))
         val qr = RefundQrPayload.decode(customer.qrCodes.single().content)!!
@@ -173,7 +178,7 @@ class ReceiptServicesTest {
         assertThat(declined.qrCodes).isEmpty()
         // A sale that could not be refunded gets no refund QR code (see RefundablePaymentTest for the rules).
         assertThat(factory.sale(record.copy(sale = sale.copy(poiTimestamp = "not a time")), ReceiptSettings()).qrCodes).isEmpty()
-        assertThat(factory.formatDateTime(0)).contains("70")
+        assertThat(factory.formatDateTime(0, Locale.forLanguageTag("en-AU"))).contains("70")
     }
 
     @Test

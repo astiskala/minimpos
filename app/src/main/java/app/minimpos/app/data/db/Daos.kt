@@ -3,6 +3,7 @@ package app.minimpos.app.data.db
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.MapColumn
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
@@ -108,6 +109,17 @@ interface CatalogDao {
     /** Counts the products that use the tax rate [taxRateId]; such a rate cannot be deleted. */
     @Query("SELECT COUNT(*) FROM products WHERE taxRateId = :taxRateId")
     suspend fun productCountForTaxRate(taxRateId: Long): Int
+
+    /** Observes usage by tax rate using the product tax-rate index; unused rates have no entry. */
+    @Query("SELECT taxRateId, COUNT(*) AS uses FROM products GROUP BY taxRateId")
+    fun taxRateUsage(): Flow<
+        Map<
+            @MapColumn(columnName = "taxRateId")
+            Long,
+            @MapColumn(columnName = "uses")
+            Int,
+        >,
+    >
 
     /** Counts all tax rates; 0 only before the defaults are seeded. */
     @Query("SELECT COUNT(*) FROM tax_rates")

@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import app.minimpos.app.GST_RATES
 import app.minimpos.app.MiniMposApp
 import app.minimpos.app.R
@@ -79,10 +78,11 @@ class SavedCardFlowTest {
         useSimulator(ShopperReferenceSource.CUSTOMER_REFERENCE)
         await { container.catalog.seedDefaults(GST_RATES) }
         seedSavedCard()
+        // A lookup created on first visit must pick up even a reference already present in the session.
+        container.savedCardSession.updateForm { it.copy(customerReference = "CUST-001") }
         compose.setContent { MiniMposApp(container) }
         compose.onNodeWithTag("savedCard").performClick()
-        waitForTag("savedCardReference")
-        compose.onNodeWithTag("savedCardReference").performTextInput("CUST-001")
+        compose.waitUntilAtLeastOneExists(hasTestTag("savedCardReference") and hasText("CUST-001"), 15_000)
         compose.clickWhenEnabled("findCards")
         waitForTag("savedCard_TOKEN1")
         compose.onNodeWithText("VISA •••• 1111").assertTextContains("VISA •••• 1111")

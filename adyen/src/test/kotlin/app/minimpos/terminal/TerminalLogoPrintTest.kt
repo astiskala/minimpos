@@ -104,7 +104,9 @@ class TerminalLogoPrintTest {
                 }
             assertThat(client.print(listOf(image, image, text)))
                 .isEqualTo(PrintOutcome.PrintedWithoutImage(Fault.TerminalRejected(ExternalText("Unsupported"))))
-            assertThat(sent).hasSize(3)
+            assertThat(sent.map { it.saleToPOIRequest.printRequest.printOutput.isIntegratedPrintFlag })
+                .containsExactly(true, true, false)
+                .inOrder()
         }
 
     @Test

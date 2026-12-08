@@ -88,6 +88,9 @@ class CatalogRepository(
     /** All products, ordered for display. */
     val products: Flow<List<ProductEntity>> = shared { dao.products() }
 
+    /** Product counts keyed by tax rate ID without loading the catalog; unused rates are absent. */
+    val taxRateUsage: Flow<Map<Long, Int>> = shared { dao.taxRateUsage() }
+
     /** Fresh catalog snapshots for commands; never uses an observation's potentially older replay. */
     val reader = Reader(dao)
 

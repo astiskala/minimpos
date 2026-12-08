@@ -296,6 +296,7 @@ class HistoryRepository(
             db.withTransaction {
                 // UNION ALL merges covering indexes without a temporary sort. Drop duplicate timestamps within this bounded batch.
                 val keys = saleDao.historyKeys(before?.at ?: Long.MAX_VALUE, before?.id ?: "\uffff", afterAt, BATCH_SIZE).distinct()
+                if (keys.isEmpty()) return@withTransaction HistoryBatch(keys, emptyMap(), emptyMap())
                 val refunds = refundDao.historyRecords(keys.filter { it.refund }.map { it.id })
                 val saleIds = keys.filterNot { it.refund || it.giftCard }.map { it.id }
                 val sales = saleDao.historyParents(saleIds + refunds.mapNotNull { it.saleId })

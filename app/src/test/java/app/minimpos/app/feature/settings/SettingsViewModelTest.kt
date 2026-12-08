@@ -343,7 +343,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `settings view model manages named tax rates`() {
-        val (gst, _) = seedCatalogue()
+        val (gst, product) = seedCatalogue()
         val vm = settingsViewModel()
         var state = await { vm.state.first { it.loaded && it.taxRates.isNotEmpty() } }
         assertThat(state.taxRateUsage[gst.id]).isEqualTo(2)
@@ -355,6 +355,10 @@ class SettingsViewModelTest {
         val vat = state.taxRates.single { it.name == "VAT" }
         assertThat(vat.rateMilliPercent).isEqualTo(25_500)
         assertThat(state.taxRateUsage[vat.id]).isNull()
+        await { container.catalog.saveProduct(product.copy(taxRateId = vat.id)) }
+        state = await { vm.state.first { it.taxRateUsage[vat.id] == 1 } }
+        assertThat(state.taxRateUsage).containsExactly(gst.id, 1, vat.id, 1)
+        await { container.catalog.saveProduct(product) }
         vm.saveTaxRate(vat.copy(name = "Consumption tax", rateMilliPercent = TaxRates.parse("8.1")!!), makeDefault = false)
         state = await { vm.state.first { s -> s.taxRates.any { it.name == "Consumption tax" } } }
         assertThat(state.defaultTaxRate!!.rateMilliPercent).isEqualTo(8_100)

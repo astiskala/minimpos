@@ -5,8 +5,11 @@ import app.minimpos.app.data.db.AppDatabase
 import app.minimpos.app.data.db.GiftCardStatus
 import app.minimpos.app.data.db.HistoryKey
 import app.minimpos.app.data.db.HistorySwitchEntity
+import app.minimpos.app.data.db.PlanStatus
+import app.minimpos.app.data.db.RefundDao
 import app.minimpos.app.data.db.RefundEntity
 import app.minimpos.app.data.db.RefundStatus
+import app.minimpos.app.data.db.RemovedRefund
 import app.minimpos.app.data.db.SaleEntity
 import app.minimpos.app.data.db.SaleTenderEntity
 import app.minimpos.app.data.db.StoredReason
@@ -36,10 +39,12 @@ sealed interface HistoryItem {
      *
      * @property sale The stored sale, without its lines.
      * @property tenders Lightweight original tenders without receipt bodies.
+     * @property unfinishedItems Whether an item return still needs completion.
      */
     data class Sale(
         val sale: SaleEntity,
         val tenders: List<SaleTenderEntity> = emptyList(),
+        val unfinishedItems: Boolean = false,
     ) : HistoryItem {
         override val id: String get() = sale.id
         override val createdAt: Long get() = sale.createdAt
@@ -85,6 +90,8 @@ class HistoryRepository(
     private val onRemoved: (List<HistoryItem>, List<SaleTenderEntity>) -> Unit = { _, _ -> },
     /** Clears process bookkeeping only after an explicitly confirmed full purge commits. */
     private val onPurged: () -> Unit = {},
+    /** Receives only deletion identities for an atomically retired refund group, after commit. */
+    private val onRefundsRemoved: (List<RemovedRefund>) -> Unit = {},
 ) {
     private val saleDao = db.saleDao()
     private val refundDao = db.refundDao()
@@ -206,20 +213,28 @@ class HistoryRepository(
     // The retention batch queries already enforce the age cut-off; only eligibility is decided here.
     private suspend fun deleteRefundsBefore(before: Long): Int {
         var deleted = 0
+        val retainedGroups = mutableSetOf<String>()
         keysetBatches<RefundEntity> { last ->
+            val retired = mutableListOf<RemovedRefund>()
             val (records, removed, erased) =
                 db.withTransaction {
                     val records = refundDao.retentionBatch(last?.createdAt ?: Long.MIN_VALUE, last?.id.orEmpty(), before, BATCH_SIZE)
                     val parents = saleDao.historyParents(records.mapNotNull { it.saleId }.distinct()).associateBy { it.id }
-                    val grouped = refundDao.itemPlanSales(parents.keys.toList()).toSet()
+                    val unchecked = parents.keys - retainedGroups
+                    val grouped = if (unchecked.isEmpty()) emptySet() else refundDao.itemPlanSales(unchecked.toList()).toSet()
+                    for (id in grouped) {
+                        if (parents[id]?.retentionEligible == true && !retireItemReturns(id, before, retired)) retainedGroups.add(id)
+                    }
+                    val excluded = grouped + retainedGroups
                     val eligible =
                         records.filter {
-                            it.saleId !in grouped && !it.unresolved && it.saleId?.let { id -> parents[id]?.retentionEligible } != false
-                        } + grouped.filter { parents[it]?.retentionEligible == true }.flatMap { settledItemReturns(it, before) }
-                    val removed = eligible.chunked(BATCH_SIZE).sumOf { batch -> refundDao.deleteHistory(batch.map { it.id }) }
+                            it.saleId !in excluded && !it.unresolved && it.saleId?.let { id -> parents[id]?.retentionEligible } != false
+                        }
+                    val removed = refundDao.deleteHistory(eligible.map { it.id }) + retired.size
                     Triple(records, removed, eligible.map { HistoryItem.Refund(it) })
                 }
             onRemoved(erased, emptyList())
+            retired.chunked(BATCH_SIZE).forEach(onRefundsRemoved)
             deleted += removed
             records
         }
@@ -227,16 +242,19 @@ class HistoryRepository(
     }
 
     // Never retire just one leg: a remaining leg would make a completed plan look unfinished on the next read.
-    private suspend fun settledItemReturns(
+    private suspend fun retireItemReturns(
         saleId: String,
         before: Long,
-    ): List<RefundEntity> {
-        val record = saleDao.sale(saleId) ?: return emptyList()
-        return record.refunds
-            .takeIf { rows ->
-                RefundBalance(record).unfinished == null &&
-                    rows.all { !it.unresolved && it.createdAt < before && (it.processedAt ?: it.createdAt) < before }
-            }.orEmpty()
+        retired: MutableList<RemovedRefund>,
+    ): Boolean {
+        if (refundDao.retainsRefund(saleId, before) || saleId in refundDao.unfinishedSales(listOf(saleId))) return false
+        keysetBatches<RemovedRefund> { last ->
+            refundDao.groupRefunds(saleId, last?.id.orEmpty(), BATCH_SIZE).also { batch ->
+                refundDao.deleteHistory(batch.map { it.id })
+                retired.addAll(batch)
+            }
+        }
+        return true
     }
 
     private suspend fun deleteSalesBefore(before: Long): Int {
@@ -289,6 +307,7 @@ class HistoryRepository(
                     refunds.associateBy { it.id },
                     tenders,
                     giftCards.associateBy { it.groupId },
+                    refundDao.unfinishedSales(saleIds),
                 )
             }
 
@@ -308,7 +327,8 @@ class HistoryRepository(
                         currentCoroutineContext().ensureActive()
                         saleDao.historyBatch(last?.id.orEmpty(), BATCH_SIZE).also { batch ->
                             val tenders = saleDao.historyTenders(batch.map { it.id }).groupBy { it.saleId }
-                            result = reduce(result, batch.map { HistoryItem.Sale(it, tenders[it.id].orEmpty()) })
+                            val unfinished = refundDao.unfinishedSales(batch.map { it.id })
+                            result = reduce(result, batch.map { HistoryItem.Sale(it, tenders[it.id].orEmpty(), it.id in unfinished) })
                         }
                     }
                     keysetBatches<RefundEntity> { last ->
@@ -357,6 +377,20 @@ class HistoryRepository(
 
     private companion object {
         const val DAY_MILLIS = 24L * 60 * 60 * 1000
+
+        suspend fun RefundDao.unfinishedSales(ids: List<String>): Set<String> =
+            buildSet {
+                if (ids.isNotEmpty()) {
+                    keysetBatches<PlanStatus> { last ->
+                        planStatuses(ids, last?.saleId.orEmpty(), last?.linesJson.orEmpty(), BATCH_SIZE).also { rows ->
+                            rows.forEach { row ->
+                                val expected = ItemReturnPlan.decode(row.linesJson)?.allocation?.size
+                                if (row.unresolved || expected != row.accepted) add(row.saleId)
+                            }
+                        }
+                    }
+                }
+            }
     }
 }
 
@@ -391,6 +425,7 @@ internal fun RefundEntity.cashEnvironment(tenders: Map<String, List<SaleTenderEn
  * @property refunds Lightweight refunds.
  * @property tenders Lightweight original tenders keyed by sale ID.
  * @property giftCards Lightweight stored-value activities keyed by group ID.
+ * @property unfinishedSales Sale IDs with an incomplete item return.
  */
 data class HistoryBatch(
     val keys: List<HistoryKey>,
@@ -398,6 +433,7 @@ data class HistoryBatch(
     val refunds: Map<String, RefundEntity>,
     val tenders: Map<String, List<SaleTenderEntity>> = emptyMap(),
     val giftCards: Map<String, GiftCardActivity> = emptyMap(),
+    val unfinishedSales: Set<String> = emptySet(),
 ) {
     /** Candidate's original record; null if a concurrent deletion removed it. */
     fun item(key: HistoryKey): HistoryItem? =
@@ -411,7 +447,7 @@ data class HistoryBatch(
             }
 
             else -> {
-                sales[key.id]?.let { HistoryItem.Sale(it, tenders[it.id].orEmpty()) }
+                sales[key.id]?.let { HistoryItem.Sale(it, tenders[it.id].orEmpty(), it.id in unfinishedSales) }
             }
         }
 }

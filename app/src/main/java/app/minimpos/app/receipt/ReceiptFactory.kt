@@ -246,11 +246,13 @@ class ReceiptFactory(
      * The receipt of [refund], referring to the original sale by its merchant reference (or, for a payment known only
      * from its QR code without one, its transaction ID). The cancellation of a pre-authorisation is labelled as one; an
      * unreferenced refund names no original, only that it has none and why it was made. [logo] is current, or null.
+     * [tender] identifies the original payment instrument on a split item leg when the local tender is available.
      */
     fun refund(
         refund: RefundEntity,
         settings: ReceiptSettings,
         logo: MonoBitmap? = null,
+        tender: SaleTenderEntity? = null,
     ): ReceiptDocument {
         val resolved = current
         val plan = ItemReturnPlan.decode(refund.linesJson)
@@ -267,12 +269,12 @@ class ReceiptFactory(
                 amount = refund.amountMinor,
                 splitTender =
                     plan?.let {
-                        if (refund.route ==
-                            RefundRoute.CASH
-                        ) {
-                            resolved.labels.tenderCash
-                        } else {
-                            resolved.labels.tenderCard
+                        when (tender?.receiptKind) {
+                            ReceiptTenderKind.GIFT_CARD -> resolved.labels.tenderGiftCard
+                            ReceiptTenderKind.MEAL_VOUCHER -> resolved.labels.tenderMealVoucher
+                            ReceiptTenderKind.CASH -> resolved.labels.tenderCash
+                            ReceiptTenderKind.CARD -> resolved.labels.tenderCard
+                            null -> if (refund.route == RefundRoute.CASH) resolved.labels.tenderCash else resolved.labels.partialRefund
                         }
                     },
                 cardReceipt = ReceiptLinesJson.decode(refund.customerReceiptJson),
@@ -436,12 +438,15 @@ internal fun receiptTenders(record: SaleWithLines): List<ReceiptTender> =
             ReceiptTender(ReceiptTenderKind.CASH, null, tender.requestedMinor, tender.cashReceivedMinor, tender.changeMinor)
         } else {
             val detail = tender.cardText
-            val kind =
-                when {
-                    tender.giftCard != null -> ReceiptTenderKind.GIFT_CARD
-                    tender.mealVoucher != null -> ReceiptTenderKind.MEAL_VOUCHER
-                    else -> ReceiptTenderKind.CARD
-                }
-            ReceiptTender(kind, detail, tender.authorisedMinor ?: tender.requestedMinor)
+            ReceiptTender(tender.receiptKind, detail, tender.authorisedMinor ?: tender.requestedMinor)
         }
+    }
+
+/** Original tender classification shared by sale and refund receipts. */
+internal val SaleTenderEntity.receiptKind: ReceiptTenderKind get() =
+    when {
+        kind == TenderKind.CASH -> ReceiptTenderKind.CASH
+        giftCard != null -> ReceiptTenderKind.GIFT_CARD
+        mealVoucher != null -> ReceiptTenderKind.MEAL_VOUCHER
+        else -> ReceiptTenderKind.CARD
     }

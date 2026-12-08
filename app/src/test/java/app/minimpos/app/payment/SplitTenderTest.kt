@@ -18,6 +18,7 @@ import app.minimpos.app.history.HistoryAccounting
 import app.minimpos.app.history.RefundChoice
 import app.minimpos.app.history.Refundability
 import app.minimpos.app.history.RefundablePayment
+import app.minimpos.app.history.attention
 import app.minimpos.core.access.ManagerAction
 import app.minimpos.core.receipt.PlainTextReceiptRenderer
 import app.minimpos.core.receipt.ReceiptElement
@@ -94,6 +95,7 @@ class SplitTenderTest {
         container.refundLegs.acknowledge()
         assertThat(record(id).sale.refundedMinor).isEqualTo(154)
         assertThat(record(id).lines.single { it.id == tea }.refundedQuantity).isEqualTo(0)
+        assertItemAttention(id, true)
         await {
             container.history.prune(1, Long.MAX_VALUE)
             container.history.clear()
@@ -110,6 +112,8 @@ class SplitTenderTest {
         assertThat(record(id).sale.refundedMinor).isEqualTo(400)
         assertThat(record(id).lines.single { it.id == tea }.refundedQuantity).isEqualTo(1)
         assertThat(review(id).unfinishedItems).isNull()
+        assertItemAttention(id, false)
+        assertSplitReceiptInstruments(id)
         for (refund in record(id).refunds) {
             val receipt = container.receiptFactory.refund(refund, container.settingsState.value.receipt)
             val text = PlainTextReceiptRenderer(48).render(receipt)
@@ -120,6 +124,39 @@ class SplitTenderTest {
         await { container.history.clear() }
         assertThat(await { container.sales.get(id) }).isNull()
     }
+
+    private fun assertItemAttention(
+        id: String,
+        expected: Boolean,
+    ) = await {
+        val page = container.history.reader.page()
+        val sale =
+            page.keys
+                .mapNotNull(page::item)
+                .filterIsInstance<HistoryItem.Sale>()
+                .first { it.id == id }
+        assertThat(HistoryAccounting.needsAttention(sale)).isEqualTo(expected)
+        assertThat(container.history.attention().first()).isEqualTo(if (expected) 1 else 0)
+    }
+
+    private fun assertSplitReceiptInstruments(id: String) =
+        await {
+            val record = checkNotNull(container.sales.get(id))
+            val refund = record.refunds.single { !it.cash }
+            val tender = record.tenders.single { it.id == refund.tenderId }
+            val cases =
+                listOf(
+                    tender to "Card",
+                    tender.copy(giftCard = "SVS") to "Gift card",
+                    tender.copy(mealVoucher = "BRAZIL_PAT") to "Meal voucher",
+                )
+            for ((instrument, label) in cases) {
+                container.database.saleDao().upsertTender(instrument)
+                val offer = container.receipts.offer(StoredTransaction.Refund(refund.id)).first { it.receipt != null }
+                assertThat(checkNotNull(offer.receipt).elements.filterIsInstance<ReceiptElement.Row>().map { it.left }).contains(label)
+            }
+            container.database.saleDao().upsertTender(tender)
+        }
 
     @Test
     fun `unknown tea return reserves the unit even against a fresh balance snapshot`() {

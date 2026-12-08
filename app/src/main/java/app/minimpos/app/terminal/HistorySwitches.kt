@@ -83,7 +83,7 @@ class HistorySwitches(
 
     private fun unfinished(item: HistoryItem): Boolean =
         when (item) {
-            is HistoryItem.Sale -> !item.sale.retentionEligible && !item.sale.sample
+            is HistoryItem.Sale -> (item.unfinishedItems || !item.sale.retentionEligible) && !item.sale.sample
             is HistoryItem.Refund -> item.refund.unresolved
             is HistoryItem.GiftCard -> item.activity.needsAttention
         }

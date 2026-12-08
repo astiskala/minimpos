@@ -456,7 +456,7 @@ object HistoryAccounting {
      */
     fun needsAttention(item: HistoryItem): Boolean =
         when (item) {
-            is HistoryItem.Sale -> item.sale.issues.isNotEmpty()
+            is HistoryItem.Sale -> item.unfinishedItems || item.sale.issues.isNotEmpty()
             is HistoryItem.Refund -> item.refund.unresolved
             is HistoryItem.GiftCard -> item.activity.needsAttention
         }
@@ -624,7 +624,7 @@ object HistoryAccounting {
                 add(HistoryActivity(item, it, HistoryActivityKind.CASH_HANDOVER, sale.cashBackMinor ?: 0))
             }
             val issues = sale.issues
-            if (PaymentIssue.OUTCOME in issues || PaymentIssue.ADJUSTMENT in issues || PaymentIssue.CASH_HANDOVER in issues) {
+            if (item.unfinishedItems || issues.any { it != PaymentIssue.CAPTURE }) {
                 add(HistoryActivity(item, sale.createdAt, HistoryActivityKind.ISSUE))
             }
             if (PaymentIssue.CAPTURE in issues) {

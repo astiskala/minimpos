@@ -153,6 +153,12 @@ class SaleRepository(
     /** Returns the sale with ID [id] and its lines, or null if there is none (for example after pruning). */
     suspend fun get(id: String): SaleWithLines? = dao.sale(id)
 
+    /** Original tender of the named sale, or null when the refund has no matching local tender. */
+    suspend fun receiptTender(
+        saleId: String,
+        tenderId: String,
+    ): SaleTenderEntity? = dao.receiptTender(saleId, tenderId)
+
     /** Observes the sale with ID [id] and its lines; emits null while there is none. */
     fun observe(id: String): Flow<SaleWithLines?> = observations.observe(id)
 

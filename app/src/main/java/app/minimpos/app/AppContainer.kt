@@ -7,6 +7,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.dataStoreFile
 import app.minimpos.app.data.db.AppDatabase
+import app.minimpos.app.data.db.RemovedRefund
 import app.minimpos.app.data.db.SaleKind
 import app.minimpos.app.data.db.SaleTenderEntity
 import app.minimpos.app.data.db.TaxRateEntity
@@ -315,7 +316,7 @@ class AppContainer(
     val giftCardRecords = GiftCardRepository(database)
 
     /** The combined transaction history and its housekeeping. */
-    val history = HistoryRepository(database, onRemoved = ::historyRemoved, onPurged = ::historyPurged)
+    val history = HistoryRepository(database, onRemoved = ::historyRemoved, onPurged = ::historyPurged, onRefundsRemoved = ::refundsRemoved)
 
     /** Copies the catalogue, settings and secrets to another device by QR code, and imports the setup helper's codes. */
     val setupTransfer =
@@ -675,6 +676,13 @@ class AppContainer(
         operations.forgetAll()
         receipts.forgetAll()
         simulator.forgetAll()
+    }
+
+    private fun refundsRemoved(refunds: List<RemovedRefund>) {
+        val ids = refunds.map { it.id }.toSet()
+        operations.forget(ids)
+        receipts.forget(ids)
+        simulator.forgetRefunds(refunds.mapNotNull { it.serviceId }.toSet())
     }
 
     private fun historyRemoved(

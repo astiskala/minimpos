@@ -12,6 +12,7 @@ import app.minimpos.core.payment.CardFeatures
 import app.minimpos.core.payment.PaymentContext
 import app.minimpos.terminal.client.PaymentParams
 import app.minimpos.terminal.client.RefundParams
+import app.minimpos.terminal.client.RequestedPaymentAmount
 import app.minimpos.terminal.client.StoredValueParams
 import app.minimpos.terminal.client.TerminalClient
 import app.minimpos.terminal.client.TransactionDetails
@@ -229,6 +230,9 @@ interface TransactionBook<R> {
     /** The ServiceID of record [id] when its outcome is still unknown, so it can be checked again; else null. */
     suspend fun unsettledServiceId(id: String): String?
 
+    /** Frozen amount for checking a repeated payment answer for [id]; null for a reversal. */
+    suspend fun requestedPayment(id: String): RequestedPaymentAmount? = null
+
     /**
      * Sends [abort] for the ServiceID of the transaction a stored `Busy` refusal named for record [id], and once it was
      * sent records that the refusal names none, so it is not offered again. Returns whether it was sent: false without
@@ -349,7 +353,12 @@ class TransactionLifecycle<R>(
      */
     suspend fun recheck(id: String): Recheck =
         sends.recheck(
-            unresolved = { book.unsettledServiceId(id)?.let { UnresolvedRequest(it, book.kind, book.context(id), record(id)) } },
+            unresolved = {
+                book
+                    .unsettledServiceId(
+                        id,
+                    )?.let { UnresolvedRequest(it, book.kind, book.context(id), record(id), book.requestedPayment(id)) }
+            },
         ) { complete(id, it) }
 
     private suspend fun allowed(

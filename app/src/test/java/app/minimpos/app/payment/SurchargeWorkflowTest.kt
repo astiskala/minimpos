@@ -24,6 +24,7 @@ import app.minimpos.terminal.simulator.SimulatorConfig
 import app.minimpos.terminal.simulator.TerminalSimulator
 import app.minimpos.terminal.transport.Delivery
 import app.minimpos.terminal.transport.Fault
+import com.adyen.model.nexo.AmountsResp
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -37,6 +38,44 @@ import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
 class SurchargeWorkflowTest {
+    @Test
+    fun `contradictory approvals stay unknown until a matching status settles the original tender`() =
+        runTest {
+            val fixture = Fixture()
+            val env = TestEnvironment(terminal = fixture.terminal)
+            try {
+                env.useLinks()
+                val container = env.container
+                fixture.editAmounts = { authorizedAmount = BigDecimal("99.00") }
+                val id = container.payments.started(request())
+                await { container.payments.state.first { it == TransactionState.Finished(id) } }
+                val first = await { checkNotNull(container.sales.get(id)) }
+                assertThat(first.sale.status).isEqualTo(SaleStatus.UNKNOWN)
+                assertThat(first.sale.terminalPaidMinor).isNull()
+                assertThat(first.tenders.single().authorisedMinor).isNull()
+
+                val recreated = TransactionLifecycle(env.scope, container.gateway, SaleBook(container.sales))
+                fixture.editAmounts = {
+                    currency = "JPY"
+                    authorizedAmount = BigDecimal("550")
+                }
+                assertThat(await { recreated.recheck(id) }).isInstanceOf(Recheck.StillUnknown::class.java)
+                assertThat(await { container.sales.get(id) }!!.sale.paidMinor).isEqualTo(0)
+                fixture.editAmounts = {
+                    currency = "AUD"
+                    authorizedAmount = BigDecimal("5.50")
+                }
+                assertThat(await { recreated.recheck(id) }).isEqualTo(Recheck.Settled)
+                val paid = await { checkNotNull(container.sales.get(id)) }
+                assertThat(paid.sale.amountMinor).isEqualTo(550)
+                assertThat(paid.tenders.single().authorisedMinor).isEqualTo(550)
+                assertThat(paid.sale.remainingMinor).isEqualTo(500)
+                assertThat(fixture.sent).hasSize(1)
+            } finally {
+                env.close()
+            }
+        }
+
     @Test
     fun `split card fees survive a missing answer recreated recovery and individual refunds`() =
         runTest {
@@ -161,21 +200,32 @@ class SurchargeWorkflowTest {
         var config = SimulatorConfig(delayMillis = 0, partialApprovalPercent = 50, surchargeAmount = BigDecimal("0.50"))
         val simulator = TerminalSimulator({ config })
         var hide = false
+        var editAmounts: AmountsResp.() -> Unit = {}
         val sent = mutableListOf<String>()
         var reversals = 0
         val terminal =
             FakeTerminal(passphrase = "passphrase", reply = { request ->
                 val body = request.saleToPOIRequest
                 if (body.reversalRequest != null) reversals++
-                if (body.paymentRequest != null) {
-                    sent += body.messageHeader.serviceID
-                    val answer = simulator.send(request, 10.seconds)
-                    if (hide) Delivery.Failed(Fault.TimedOut) else answer
-                } else if (hide && body.transactionStatusRequest != null) {
-                    Delivery.Failed(Fault.TimedOut)
-                } else {
-                    simulator.send(request, 10.seconds)
-                }
+                val delivery =
+                    if (body.paymentRequest != null) {
+                        sent += body.messageHeader.serviceID
+                        val answer = simulator.send(request, 10.seconds)
+                        if (hide) Delivery.Failed(Fault.TimedOut) else answer
+                    } else if (hide && body.transactionStatusRequest != null) {
+                        Delivery.Failed(Fault.TimedOut)
+                    } else {
+                        simulator.send(request, 10.seconds)
+                    }
+                val reply = (delivery as? Delivery.Answered)?.response?.saleToPOIResponse
+                val payment =
+                    reply?.paymentResponse ?: reply
+                        ?.transactionStatusResponse
+                        ?.repeatedMessageResponse
+                        ?.repeatedResponseMessageBody
+                        ?.paymentResponse
+                payment?.paymentResult?.amountsResp?.apply(editAmounts)
+                delivery
             })
     }
 }

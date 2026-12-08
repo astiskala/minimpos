@@ -26,6 +26,7 @@ import app.minimpos.terminal.client.GiftCardUse
 import app.minimpos.terminal.client.MexicanPayment
 import app.minimpos.terminal.client.PaymentParams
 import app.minimpos.terminal.client.RecurringModel
+import app.minimpos.terminal.client.RequestedPaymentAmount
 import app.minimpos.terminal.client.ScannedPayment
 import app.minimpos.terminal.client.ShopperSessionFlow
 import app.minimpos.terminal.client.TerminalTipOptions
@@ -303,6 +304,9 @@ class SaleBook(
     }
 
     override suspend fun context(id: String) = sales.get(id)?.sale?.context
+
+    override suspend fun requestedPayment(id: String): RequestedPaymentAmount? =
+        sales.get(id)?.sale?.let { RequestedPaymentAmount(it.tenderRequestedMinor ?: (it.totalMinor - it.paidMinor), it.currency) }
 
     override fun operation(request: PaymentStart): TerminalOperation {
         val tokenization = request.tokenization

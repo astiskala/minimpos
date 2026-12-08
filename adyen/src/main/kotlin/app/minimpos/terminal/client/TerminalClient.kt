@@ -167,16 +167,18 @@ class TerminalClient(
                         }
                 }
             onStarted(serviceId)
-            exchange.execute(
-                serviceId,
-                MessageCategoryType.PAYMENT,
-                request,
-                timeout = if (params.audioGuidance) maxOf(transactionTimeout, ACCESSIBLE_TRANSACTION_TIMEOUT) else transactionTimeout,
-            ) {
-                it.paymentResponse?.let { answer ->
-                    mapPayment(answer, money::minor)
+            val outcome =
+                exchange.execute(
+                    serviceId,
+                    MessageCategoryType.PAYMENT,
+                    request,
+                    timeout = if (params.audioGuidance) maxOf(transactionTimeout, ACCESSIBLE_TRANSACTION_TIMEOUT) else transactionTimeout,
+                ) {
+                    it.paymentResponse?.let { answer ->
+                        mapPayment(answer, money::minor)
+                    }
                 }
-            }
+            RequestedPaymentAmount(params.amountMinor, params.currency).checked(outcome)
         }
 
     /**
@@ -571,6 +573,7 @@ class TerminalClient(
      *
      * @param serviceId The ServiceID the payment or refund was sent with.
      * @param kind Whether it was a payment or a refund.
+     * @param payment Original requested amount for a payment, when known, so a contradictory approval stays unknown.
      * @return [TransactionOutcome.Completed] with the original result; otherwise [TransactionOutcome.Unknown] with why:
      *   [Fault.StillInProgress] while the transaction is still in progress, and [Fault.NoRecord] when the terminal has
      *   no record of it, which this later check cannot tell apart from a record it no longer keeps or a check reaching
@@ -579,9 +582,10 @@ class TerminalClient(
     suspend fun status(
         serviceId: String,
         kind: TransactionKind = TransactionKind.PAYMENT,
+        payment: RequestedPaymentAmount? = null,
     ): TransactionOutcome =
         when (val check = exchange.checkStatus(serviceId, kind.category())) {
-            is TerminalExchange.StatusCheck.Settled -> check.outcome
+            is TerminalExchange.StatusCheck.Settled -> payment?.checked(check.outcome) ?: check.outcome
             TerminalExchange.StatusCheck.NotFound -> TransactionOutcome.Unknown(Fault.NoRecord)
             TerminalExchange.StatusCheck.InProgress -> TransactionOutcome.Unknown(Fault.StillInProgress)
             is TerminalExchange.StatusCheck.NoAnswer -> TransactionOutcome.Unknown(check.fault)

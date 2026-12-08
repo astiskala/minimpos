@@ -11,6 +11,7 @@ import app.minimpos.app.terminal.PaymentConfirmations
 import app.minimpos.core.payment.CardFeature
 import app.minimpos.core.payment.PaymentContext
 import app.minimpos.terminal.client.PaymentParams
+import app.minimpos.terminal.client.RequestedPaymentAmount
 import app.minimpos.terminal.client.TransactionKind
 
 /**
@@ -102,6 +103,9 @@ class UnreferencedRefundBook(
     ) = refunds.recordContext(id, context)
 
     override suspend fun context(id: String) = refunds.get(id)?.context
+
+    override suspend fun requestedPayment(id: String): RequestedPaymentAmount? =
+        refunds.get(id)?.let { RequestedPaymentAmount(it.amountMinor, it.currency) }
 
     override suspend fun settle(
         id: String,

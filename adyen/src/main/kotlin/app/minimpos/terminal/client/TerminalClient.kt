@@ -357,8 +357,8 @@ class TerminalClient(
     }
 
     /**
-     * Prints on the terminal's own printer. Each job is a separate nexo print request (response mode `PrintEnd`, so the
-     * terminal answers once the paper is out); sending them back to back makes images, text and QR codes share a slip.
+     * Prints on the terminal's own printer. Intermediate jobs request integrated printing and may be acknowledged
+     * immediately; only the last job requests a standalone `PrintEnd` to finish the slip.
      * Text and XHTML PNG jobs use `Document`; QR codes use a URL-encoded `CustomerReceipt` bar code. Stops at
      * the first failure, except an image refusal: text still prints. Paper and missing-printer failures stop printing.
      *
@@ -367,8 +367,8 @@ class TerminalClient(
      */
     suspend fun print(jobs: List<PrintJob>): PrintOutcome {
         var skipped: PrintOutcome.PrintedWithoutImage? = null
-        for (job in jobs) {
-            when (val result = printResult(job)) {
+        for ((index, job) in jobs.withIndex()) {
+            when (val result = printResult(job, continues = index < jobs.lastIndex)) {
                 is PrintOutcome.Failed -> return result
                 is PrintOutcome.PrintedWithoutImage -> if (skipped == null) skipped = result
                 PrintOutcome.Printed, null -> Unit
@@ -378,10 +378,13 @@ class TerminalClient(
     }
 
     /** Prints one job; null when it printed, or the image refusal that allows later text to print. */
-    private suspend fun printResult(job: PrintJob): PrintOutcome? {
+    private suspend fun printResult(
+        job: PrintJob,
+        continues: Boolean,
+    ): PrintOutcome? {
         val request =
             exchange.message(MessageClassType.DEVICE, MessageCategoryType.PRINT, newServiceId()).apply {
-                printRequest = PrintRequest().apply { printOutput = job.toNexo() }
+                printRequest = PrintRequest().apply { printOutput = job.toNexo(continues) }
             }
         val response =
             when (val answer = readTerminalAnswer(transport.send(exchange.wrap(request), shortTimeout)) { it.printResponse?.response }) {

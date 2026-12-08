@@ -55,7 +55,7 @@ class ReceiptBuilder(
         standing(out, receipt)
         if (receipt.cardSaved) note(out, labels.cardSaved, TextStyle.NORMAL)
         cardReceipt(out, receipt.cardReceipt)
-        footer(out)
+        footer(out, receipt.cardReceipt)
         val refundable = !receipt.preAuthorisation || receipt.captured != null
         val showsRefundQr = copy == ReceiptCopy.CUSTOMER && receipt.approved && refundable && options.showRefundQr
         receipt.refundQr?.takeIf { showsRefundQr }?.let { out += Qr(it, labels.refundQrCaption) }
@@ -91,7 +91,7 @@ class ReceiptBuilder(
         }
         receipt.standingNote?.let { note(out, it) }
         cardReceipt(out, receipt.cardReceipt)
-        footer(out)
+        footer(out, receipt.cardReceipt)
         return ReceiptDocument(out)
     }
 
@@ -351,7 +351,7 @@ class ReceiptBuilder(
         receipt.balanceMinor?.let { out += Row(labels.balance, money.format(it)) }
         receipt.standingNote?.let { note(out, it, blankBefore = true) }
         receipt.cardReceipts.forEach { cardReceipt(out, it) }
-        footer(out)
+        footer(out, receipt.cardReceipts.flatten())
         return ReceiptDocument(out)
     }
 
@@ -359,11 +359,13 @@ class ReceiptBuilder(
         out: MutableList<ReceiptElement>,
         lines: List<CardReceiptLine>,
     ) {
-        if (lines.isEmpty()) return
-        out += Divider
         val ownHeader = branding.businessName.isNotBlank() || branding.logo != null
-        for (line in lines) {
-            if (ownHeader && line.key in ADYEN_HEADER_KEYS) continue
+        val visible = if (ownHeader) lines.filterNot { it.key in ADYEN_HEADER_KEYS } else lines
+        val first = visible.firstOrNull() ?: return
+        if (out.lastOrNull() != Blank) out += Blank
+        out += Divider
+        if (!first.name.isNullOrBlank() || !first.value.isNullOrBlank()) out += Blank
+        for (line in visible) {
             val style = if (line.bold) TextStyle.BOLD else TextStyle.NORMAL
             val name = line.name.orEmpty()
             val value = line.value.orEmpty()
@@ -376,12 +378,27 @@ class ReceiptBuilder(
         }
     }
 
-    private fun footer(out: MutableList<ReceiptElement>) {
+    private fun footer(
+        out: MutableList<ReceiptElement>,
+        cardLines: List<CardReceiptLine>,
+    ) {
+        fun comparable(text: String) =
+            text
+                .trim()
+                .trimEnd('!', '.', '！', '。')
+                .trimEnd()
+                .lowercase()
+        val terminalLines =
+            cardLines
+                .filterNot { it.key in ADYEN_HEADER_KEYS }
+                .map {
+                    comparable(listOfNotNull(it.name, it.value).joinToString(" "))
+                }.toSet()
         val lines =
             branding.footer
                 .lines()
                 .map { it.trim() }
-                .filter { it.isNotEmpty() }
+                .filter { it.isNotEmpty() && comparable(it) !in terminalLines }
         if (lines.isEmpty()) return
         out += Blank
         lines.forEach { out += Text(it, Align.CENTER) }

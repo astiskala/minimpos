@@ -127,6 +127,7 @@ class ReceiptBuilderTest {
                 Divider,
                 Row("TOTAL", "$12.00", TextStyle.BOLD),
                 Row("Includes GST 10%", "$0.82"),
+                Blank,
                 Divider,
                 Blank,
                 Text("PAYMENT", Align.CENTER, TextStyle.BOLD),
@@ -136,6 +137,17 @@ class ReceiptBuilderTest {
                 Text("Come again", Align.CENTER),
                 Qr("MPR1*abc.def*1*1200*AUD", "Scan this code for returns"),
             ).inOrder()
+    }
+
+    @Test
+    fun `terminal thanks replaces only the matching merchant footer line`() {
+        val lines = listOf(CardReceiptLine(name = "Retain for your records"), CardReceiptLine(value = "Thank you"))
+        val elements = builder().sale(sale().copy(cardReceipt = lines)).elements
+        assertThat(
+            elements,
+        ).containsAtLeast(Text("Retain for your records", Align.CENTER), Row("", "Thank you"), Text("Come again", Align.CENTER))
+            .inOrder()
+        assertThat(elements).doesNotContain(Text("Thank you!", Align.CENTER))
     }
 
     @Test

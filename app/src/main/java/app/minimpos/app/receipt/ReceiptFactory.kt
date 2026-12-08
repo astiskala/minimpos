@@ -187,7 +187,7 @@ class ReceiptFactory(
                 approved = standing.approved,
                 cardReceipt = cardReceipt(record, copy),
                 refundQr = RefundablePayment.qrCode(record),
-                cardSaved = sale.storedPaymentMethodId != null,
+                cardSaved = sale.tokenizationRequested && !sale.storedPaymentMethodId.isNullOrBlank(),
                 preAuthorisation = standing.preAuthorisation,
                 tip =
                     when {

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.onAllNodesWithText
@@ -135,7 +136,7 @@ class SmallScreenTest {
         compose.setContent { MiniMposApp(container) }
         compose.onNodeWithTag("newSale").performClick()
         compose.onNodeWithTag("cartButton").performClick()
-        compose.onNodeWithTag("cartCharge").assertIsDisplayed()
+        compose.awaitCondition("cart sheet opens with Charge visible") { compose.onNodeWithTag("cartCharge").isDisplayed() }
         compose.onNodeWithTag("cartList").performScrollToNode(hasText("Long cart item 299"))
         compose.onNodeWithText("Long cart item 299").assertIsDisplayed()
         compose.onNodeWithContentDescription("Remove Long cart item 299").assertIsDisplayed()

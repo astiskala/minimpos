@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -133,8 +134,12 @@ class SmallScreenTest {
         repeat(300) { session.addCustom("Long cart item $it", 100, tax) }
         compose.setContent { MiniMposApp(container) }
         compose.onNodeWithTag("newSale").performClick()
-        waitForTag("charge")
-        compose.clickWhenEnabled("charge")
+        compose.onNodeWithTag("cartButton").performClick()
+        compose.onNodeWithTag("cartCharge").assertIsDisplayed()
+        compose.onNodeWithTag("cartList").performScrollToNode(hasText("Long cart item 299"))
+        compose.onNodeWithText("Long cart item 299").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove Long cart item 299").assertIsDisplayed()
+        compose.onNodeWithTag("cartCharge").assertIsDisplayed().performClick()
         waitForTag("pay")
         compose.onNodeWithTag("pay").assertIsDisplayed()
         compose.onAllNodesWithText("1 × Long cart item 299").assertCountEquals(0)
@@ -521,6 +526,10 @@ class SmallScreenTest {
             compose.waitUntil(15_000) { runCatching { compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed() }.isSuccess }
         }
         compose.onNodeWithTag("shareLink").assertDoesNotExist()
+        compose.onNodeWithTag("emailLink").performScrollTo().performClick()
+        waitForTag("dialogInput")
+        compose.onNode(hasText("Email link") and !hasTestTag("emailLink")).assertIsDisplayed()
+        compose.onNodeWithText("Email receipt").assertDoesNotExist()
     }
 
     @Test

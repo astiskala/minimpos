@@ -29,6 +29,9 @@ import kotlin.uuid.Uuid
 
 /** The outcome of [TapToPaySetup.board] and [TapToPaySetup.unregister]. Failures are reported here, never thrown. */
 sealed interface TapToPayOutcome {
+    /** Whether no registration was verified for the selected merchant or store. */
+    val boardingRequired: Boolean get() = this is NotSetUp && problem == SetupProblem.PAYMENTS_APP_NOT_BOARDED
+
     /**
      * The Payments app is boarded on this phone. Its installation ID is stored as the POIID only if the originating
      * terminal settings are still selected.

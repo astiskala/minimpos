@@ -27,6 +27,9 @@ import app.minimpos.core.giftcard.GiftCardEntry
 import app.minimpos.core.giftcard.GiftCardOperation
 import app.minimpos.core.giftcard.GiftCardProvider
 import app.minimpos.core.receipt.ReceiptElement
+import app.minimpos.terminal.client.PrintJob
+import app.minimpos.terminal.client.PrintLine
+import app.minimpos.terminal.client.PrintStyle
 import app.minimpos.terminal.simulator.SimulatedOutcome
 import app.minimpos.terminal.transport.Fault
 import com.google.common.truth.Truth.assertThat
@@ -158,6 +161,8 @@ class GiftCardsTest {
         val refused = run(GiftCardRequest.Activate(card(), 0, "AUD", null))
         assertThat(refused.stages.single().status).isEqualTo(GiftCardStatus.FAILED)
         assertThat(refused.stages.single().reason).isEqualTo(StoredReason.NotDone(Failure.NotSetUp(SetupProblem.MANAGER_APPROVAL)))
+        val receipt = container.receiptFactory.giftCard(refused, container.settingsState.value.receipt)
+        assertThat(receipt.elements.filterIsInstance<ReceiptElement.Text>().map { it.text }).contains("Not processed")
         // External funding records nothing without approval.
         val external = checkNotNull(giftCards.start(GiftCardRequest.Activate(card(), 500, "AUD", GiftCardFunding.EXTERNAL)))
         await { giftCards.state.first { it == TransactionState.Finished(external) } }
@@ -387,10 +392,16 @@ class GiftCardsTest {
             records.settle(cashOut.id, GiftCardStatus.SUCCEEDED, null, null, null)
         }
         val payout = activity(cashOut.groupId)
-        assertThat(payout.change?.approvedMinor).isNull()
+        assertThat(payout.mainStage.approvedMinor).isNull()
         assertThat(payout.cashHandover?.needsAttention).isTrue()
         assertThat(payout.cashHandover?.canRecord).isFalse()
         assertThat(payout.totals.valueRemovedMinor).isEqualTo(0)
+        await { container.receipts.print(StoredTransaction.GiftCard(payout.groupId)) }
+        val printed =
+            container.virtualPrinter.jobs.value
+                .filterIsInstance<PrintJob.Text>()
+                .flatMap { it.lines }
+        assertThat(printed).contains(PrintLine.Columns("Cash out", "Unreported", PrintStyle.BOLD))
         assertThat(await { giftCards.confirmHandover(cashOut.groupId) }).isFalse()
         await { container.history.clear() }
         assertThat(await { records.activity(cashOut.groupId) }).isNotNull()
@@ -401,7 +412,7 @@ class GiftCardsTest {
         simulator()
         run(GiftCardRequest.Activate(card(), 1000, "AUD", GiftCardFunding.EXTERNAL))
         val partial = run(GiftCardRequest.CashOut(card(), 400, "AUD"))
-        assertThat(partial.change?.status).isEqualTo(GiftCardStatus.DECLINED)
+        assertThat(partial.mainStage.status).isEqualTo(GiftCardStatus.DECLINED)
         assertThat(partial.stages.none { it.stage == GiftCardStage.CASH_HANDOVER }).isTrue()
 
         val cashOut = run(GiftCardRequest.CashOut(card(), 1000, "AUD"))
@@ -469,8 +480,8 @@ class GiftCardsTest {
 
         run(GiftCardRequest.Activate(card(givex, "6006491234567890"), 0, "AUD", null))
         val off = run(GiftCardRequest.Deactivate(card(givex, "6006491234567890"), "AUD"))
-        assertThat(off.change?.stage).isEqualTo(GiftCardStage.DEACTIVATE)
-        assertThat(off.change?.status).isEqualTo(GiftCardStatus.SUCCEEDED)
+        assertThat(off.mainStage.stage).isEqualTo(GiftCardStage.DEACTIVATE)
+        assertThat(off.mainStage.status).isEqualTo(GiftCardStatus.SUCCEEDED)
         assertThat(off.cardLastFour).isEqualTo("7890")
 
         busy = true
@@ -482,9 +493,9 @@ class GiftCardsTest {
         simulator()
         run(GiftCardRequest.Activate(card(), 100, "AUD", GiftCardFunding.EXTERNAL))
         val refund = run(GiftCardRequest.Refund(card(), 250, "AUD"))
-        assertThat(refund.change?.stage).isEqualTo(GiftCardStage.REFUND)
-        assertThat(refund.change?.category).isEqualTo(GiftCardCategory.PAYMENT)
-        assertThat(refund.change?.status).isEqualTo(GiftCardStatus.SUCCEEDED)
+        assertThat(refund.mainStage.stage).isEqualTo(GiftCardStage.REFUND)
+        assertThat(refund.mainStage.category).isEqualTo(GiftCardCategory.PAYMENT)
+        assertThat(refund.mainStage.status).isEqualTo(GiftCardStatus.SUCCEEDED)
         assertThat(await { giftCards.balance(card()) }).isEqualTo(GiftCardBalanceResult.Read(350, "AUD", "0042"))
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import app.minimpos.app.R
 import app.minimpos.app.data.db.RefundStatus
 import app.minimpos.app.feature.giftcard.giftCardStageLabel
+import app.minimpos.app.feature.giftcard.statusLabel
 import app.minimpos.app.history.PaymentStanding
 import app.minimpos.app.locale
 import app.minimpos.app.receipt.ReceiptSampleTexts
@@ -31,6 +32,7 @@ internal fun localizedReceiptTexts(
         giftCardStage = { localized.getString(giftCardStageLabel(it)) },
         giftCardTitle = localized.getString(R.string.receipt_gift_card_title),
         giftCardAttention = localized.getString(R.string.gift_card_needs_attention),
+        giftCardStatus = { localized.getString(statusLabel(it)) },
         cashoutTitle = localized.getString(R.string.cashout_title),
         cashback = { localized.cashbackFacts(it) },
         mexicanPlan = { localized.mexicanPlan(it) },

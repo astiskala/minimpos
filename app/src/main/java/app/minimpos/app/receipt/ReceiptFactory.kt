@@ -6,6 +6,7 @@ import app.minimpos.app.data.db.RefundEntity
 import app.minimpos.app.data.db.RefundRoute
 import app.minimpos.app.data.db.RefundStatus
 import app.minimpos.app.data.db.SaleEntity
+import app.minimpos.app.data.db.SaleLineEntity
 import app.minimpos.app.data.db.SaleRoute
 import app.minimpos.app.data.db.SaleTenderEntity
 import app.minimpos.app.data.db.SaleWithLines
@@ -81,6 +82,7 @@ data class ReceiptSampleTexts(
  * @property giftCardTitle Localised stored-value receipt title.
  * @property cashoutTitle Localized title for standalone card cash-out receipts.
  * @property giftCardAttention Localised note on an activity that still needs a check, confirmation or repair.
+ * @property giftCardStatus Localised outcome of an unsuccessful stage.
  * @property mexicanPlan Localized requested and returned plan text for a tender, empty for ordinary history.
  * @property cashback Requested and approved cash, card charge and recorded handover, localized at delivery.
  * @property mealVoucher Localized requested market and returned voucher facts for a tender, empty for other tenders.
@@ -100,6 +102,7 @@ data class ReceiptTexts(
     val giftCardTitle: String = "GIFT CARD",
     val cashoutTitle: String = "CASHOUT",
     val giftCardAttention: String = "Needs attention",
+    val giftCardStatus: (GiftCardStatus) -> String = { it.name },
     val mexicanPlan: (SaleTenderEntity) -> List<String> = { emptyList() },
     val cashback: (SaleEntity) -> List<String> = { emptyList() },
     val mealVoucher: (SaleTenderEntity) -> List<String> = { emptyList() },
@@ -164,12 +167,7 @@ class ReceiptFactory(
         val sale = record.sale
         val currency = CurrencySpec.of(sale.currency)
         val lines = record.sortedLines
-        val breakdown =
-            lines
-                .groupBy { AppliedTax(it.taxName, it.taxRateMilliPercent) }
-                .map { (tax, group) ->
-                    TaxBreakdown(tax, TaxAmounts(group.sumOf { it.netMinor }, group.sumOf { it.taxMinor }, group.sumOf { it.grossMinor }))
-                }.sortedWith(compareByDescending<TaxBreakdown> { it.tax.rateMilliPercent }.thenBy { it.tax.name })
+        val mode = runCatching { TaxMode.valueOf(sale.taxMode) }.getOrDefault(TaxMode.INCLUSIVE)
         val resolved = current
         val standing = ReceiptStanding.of(sale)
         val simulated = standing.simulatedLink || sale.sample
@@ -178,10 +176,14 @@ class ReceiptFactory(
                 reference = sale.merchantReference,
                 customerReference = sale.customerReference,
                 dateTime = formatDateTime(sale.createdAt),
-                mode = runCatching { TaxMode.valueOf(sale.taxMode) }.getOrDefault(TaxMode.INCLUSIVE),
-                items = lines.map { ReceiptItem(it.name, it.quantity, it.unitPriceMinor, it.grossMinor, it.taxRateMilliPercent) },
+                mode = mode,
+                items =
+                    lines.map {
+                        val amount = if (mode == TaxMode.EXCLUSIVE) it.netMinor else it.grossMinor
+                        ReceiptItem(it.name, it.quantity, it.unitPriceMinor, amount, it.taxRateMilliPercent)
+                    },
                 amounts = TaxAmounts(sale.netMinor, sale.taxMinor, sale.totalMinor),
-                breakdown = breakdown,
+                breakdown = breakdown(lines),
                 approved = standing.approved,
                 cardReceipt = cardReceipt(record, copy),
                 refundQr = RefundablePayment.qrCode(record),
@@ -217,6 +219,13 @@ class ReceiptFactory(
         val branding = if (ReceiptKind.of(standing) == ReceiptKind.CASHOUT) settings.copy(title = resolved.cashoutTitle) else settings
         return builder(branding, currency, resolved, simulated, logo).sale(receipt, copy)
     }
+
+    private fun breakdown(lines: List<SaleLineEntity>): List<TaxBreakdown> =
+        lines
+            .groupBy { AppliedTax(it.taxName, it.taxRateMilliPercent) }
+            .map { (tax, group) ->
+                TaxBreakdown(tax, TaxAmounts(group.sumOf { it.netMinor }, group.sumOf { it.taxMinor }, group.sumOf { it.grossMinor }))
+            }.sortedWith(compareByDescending<TaxBreakdown> { it.tax.rateMilliPercent }.thenBy { it.tax.name })
 
     // Every approved card's original fields, falling back to the sale body for historical or refused payments.
     private fun cardReceipt(
@@ -276,7 +285,7 @@ class ReceiptFactory(
         logo: MonoBitmap? = null,
     ): ReceiptDocument {
         val resolved = current
-        val main = activity.change ?: activity.stages.first()
+        val main = activity.mainStage
         val receipt =
             GiftCardReceipt(
                 title = "${resolved.giftCardTitle} · ${resolved.giftCardStage(activity.kind)}",
@@ -289,10 +298,15 @@ class ReceiptFactory(
                     ).joinToString(" ").ifBlank { null },
                 lines =
                     activity.stages.filter { it.status == GiftCardStatus.SUCCEEDED }.map {
-                        GiftCardReceiptLine(resolved.giftCardStage(it.stage), it.movedMinor, bold = it.id == main.id)
+                        GiftCardReceiptLine(resolved.giftCardStage(it.stage), it.confirmedMovedMinor, bold = it.id == main.id)
                     },
                 balanceMinor = activity.balanceMinor,
-                standingNote = resolved.giftCardAttention.takeIf { activity.needsAttention },
+                standingNote =
+                    when {
+                        activity.needsAttention -> resolved.giftCardAttention
+                        main.status != GiftCardStatus.SUCCEEDED -> resolved.giftCardStatus(main.status)
+                        else -> null
+                    },
                 cardReceipts = activity.stages.map { ReceiptLinesJson.decode(it.customerReceiptJson) }.filter { it.isNotEmpty() },
             )
         return builder(settings, CurrencySpec.of(activity.currency), resolved, logo = logo).giftCard(receipt)
@@ -316,6 +330,10 @@ class ReceiptFactory(
         val sample = resolved.sample
         val markedRate = settings.markedTaxRateMilliPercent ?: 0
         val customAmounts = TaxRates.apply(300, markedRate, TaxMode.INCLUSIVE)
+        val coffeeAmounts = TaxRates.apply(900, 10_000, TaxMode.INCLUSIVE)
+        val coffeeLine = if (mode == TaxMode.EXCLUSIVE) coffeeAmounts.net else coffeeAmounts.gross
+        val customLine = if (mode == TaxMode.EXCLUSIVE) customAmounts.net else customAmounts.gross
+        val amounts = coffeeAmounts + customAmounts
         val dateTime =
             DateTimeFormatter
                 .ofLocalizedDateTime(FormatStyle.SHORT)
@@ -327,17 +345,21 @@ class ReceiptFactory(
                 customerReference = SAMPLE_CUSTOMER.takeIf { withCustomerReference },
                 dateTime = dateTime,
                 mode = mode,
-                items = listOf(ReceiptItem(sample.coffee, 2, 450, 900, 10_000), ReceiptItem(sample.custom, 1, 300, 300, markedRate)),
-                amounts = TaxAmounts(818, 82, 900) + customAmounts,
+                items =
+                    listOf(
+                        ReceiptItem(sample.coffee, 2, coffeeLine / 2, coffeeLine, 10_000),
+                        ReceiptItem(sample.custom, 1, customLine, customLine, markedRate),
+                    ),
+                amounts = amounts,
                 breakdown =
                     listOf(
-                        TaxBreakdown(AppliedTax(sample.taxed, 10_000), TaxAmounts(818, 82, 900)),
+                        TaxBreakdown(AppliedTax(sample.taxed, 10_000), coffeeAmounts),
                         TaxBreakdown(AppliedTax(if (markedRate == 0) sample.zero else sample.taxed, markedRate), customAmounts),
                     ),
                 approved = true,
                 cardReceipt = emptyList(),
                 refundQr =
-                    RefundQrPayload(SAMPLE_TRANSACTION_ID, SAMPLE_TIMESTAMP, SAMPLE_TOTALS.gross, currency.code, SAMPLE_REFERENCE).encode(),
+                    RefundQrPayload(SAMPLE_TRANSACTION_ID, SAMPLE_TIMESTAMP, amounts.gross, currency.code, SAMPLE_REFERENCE).encode(),
                 cardSaved = false,
             )
         return builder(settings, currency, resolved, logo = logo).sale(receipt, ReceiptCopy.CUSTOMER)
@@ -393,7 +415,6 @@ class ReceiptFactory(
         const val SAMPLE_CUSTOMER = "CUST-001"
         const val SAMPLE_TRANSACTION_ID = "SAMP001234567890123.SAMPLEPSP0000001"
         val SAMPLE_TIMESTAMP: Instant = Instant.parse("2026-01-01T00:00:00Z")
-        val SAMPLE_TOTALS = TaxAmounts(1_118, 82, 1_200)
     }
 }
 

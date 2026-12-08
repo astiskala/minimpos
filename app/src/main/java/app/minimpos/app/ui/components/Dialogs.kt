@@ -13,7 +13,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -231,21 +230,19 @@ fun HistorySwitchDialog(
 )
 
 /**
- * A one-field input dialog (e.g. an email address to send a receipt to). [onConfirm] gets the trimmed text, and is
- * only possible while [validate] accepts it. The typed text survives rotation, so it is never used for secrets.
+ * Asks for the recipient of the email named by [title], starting with [initial]. Both Send and the keyboard's Done
+ * deliver only a valid, trimmed address to [onSend]; [onDismiss] sends nothing.
  */
 @Composable
-fun TextInputDialog(
+fun EmailAddressDialog(
     title: String,
-    label: String,
-    confirmLabel: String,
-    onConfirm: (String) -> Unit,
+    onSend: (String) -> Unit,
     onDismiss: () -> Unit,
     initial: String = "",
-    keyboardType: KeyboardType = KeyboardType.Text,
-    validate: (String) -> Boolean = { it.isNotBlank() },
 ) {
     var value by rememberSaveable { mutableStateOf(initial) }
+    val valid = ShopperReferences.isValidEmail(value)
+    val invalid = value.isNotBlank() && !valid
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -253,38 +250,25 @@ fun TextInputDialog(
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
-                label = { Text(label) },
+                label = { Text(stringResource(R.string.checkout_email)) },
+                isError = invalid,
+                trailingIcon = fieldErrorIcon(invalid),
+                supportingText = if (invalid) ({ Text(stringResource(R.string.email_invalid_address)) }) else null,
                 singleLine = true,
                 // The keyboard can hide the dialog's buttons on small screens, so its Done key confirms too.
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (validate(value)) onConfirm(value.trim()) }),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (valid) onSend(value.trim()) }),
                 modifier = Modifier.fillMaxWidth().testTag("dialogInput"),
             )
         },
         confirmButton = {
-            CompactTertiaryButton(confirmLabel, { onConfirm(value.trim()) }, Modifier.testTag("dialogConfirm"), enabled = validate(value))
+            CompactTertiaryButton(
+                stringResource(R.string.action_send),
+                { onSend(value.trim()) },
+                Modifier.testTag("dialogConfirm"),
+                enabled = valid,
+            )
         },
         dismissButton = { CompactTertiaryButton(stringResource(R.string.action_cancel), onDismiss) },
     )
 }
-
-/**
- * Asks for the address to email a receipt to, starting with [initial] (such as the email captured at checkout).
- * [onSend] gets a valid, trimmed address.
- */
-@Composable
-@NonRestartableComposable
-fun EmailReceiptDialog(
-    onSend: (String) -> Unit,
-    onDismiss: () -> Unit,
-    initial: String = "",
-) = TextInputDialog(
-    title = stringResource(R.string.result_email),
-    label = stringResource(R.string.checkout_email),
-    confirmLabel = stringResource(R.string.action_send),
-    onConfirm = onSend,
-    onDismiss = onDismiss,
-    initial = initial,
-    keyboardType = KeyboardType.Email,
-    validate = ShopperReferences::isValidEmail,
-)

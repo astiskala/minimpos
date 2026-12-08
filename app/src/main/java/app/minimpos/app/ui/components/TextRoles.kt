@@ -120,7 +120,8 @@ enum class NoticeKind {
 
 /**
  * A requirement, consequence or risk the operator must act on, on a tinted panel with an icon; screen readers read it
- * as one item. Use [BlockedReason] instead for why the action above it cannot run. [inset] indents it like list rows.
+ * as one item. Use [BlockedReason] instead for why the action above it cannot run. [inset] aligns it with list rows
+ * and separates the panel from adjacent content in lists that have no inter-item spacing.
  */
 @Composable
 fun Notice(
@@ -137,8 +138,10 @@ fun Notice(
         shape = MaterialTheme.shapes.medium,
         modifier =
             modifier
-                .padding(horizontal = if (inset) dimens.rowHorizontalPadding else 0.dp)
-                .fillMaxWidth()
+                .padding(
+                    horizontal = if (inset) dimens.rowHorizontalPadding else 0.dp,
+                    vertical = if (inset) dimens.spacing else 0.dp,
+                ).fillMaxWidth()
                 .semantics(mergeDescendants = true) {},
     ) {
         Row(Modifier.padding(if (dimens.compact) Spacing.Small else dimens.cardPadding)) {

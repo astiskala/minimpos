@@ -52,7 +52,7 @@
   <string name="action_pause">一時停止</string>
   <string name="action_play">再生</string>
   <string name="action_previous">前へ</string>
-  <string name="action_remove">除外</string>
+  <string name="action_remove_item">%1$sを削除</string>
   <string name="action_save">保存</string>
   <string name="action_send">送信</string>
 

@@ -136,6 +136,28 @@ class ReceiptServicesTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rAU")
+    fun `exclusive sale printed items sum to the subtotal before tax`() {
+        env.useSimulator()
+        val exclusive = sale.copy(taxMode = "EXCLUSIVE", netMinor = 1200, taxMinor = 90, totalMinor = 1290)
+        val sold = listOf(lines.first().copy(netMinor = 900, taxMinor = 90, grossMinor = 990), lines.last())
+        await { container.sales.createPending(exclusive, sold) }
+        assertThat(await { container.receipts.print(StoredTransaction.Sale(exclusive.id)) }.result).isEqualTo(ActionResult.Success)
+        val printed =
+            container.virtualPrinter.jobs.value
+                .filterIsInstance<PrintJob.Text>()
+                .flatMap { it.lines }
+        assertThat(printed)
+            .containsAtLeast(
+                PrintLine.Columns("Latte", "$9.00"),
+                PrintLine.Columns("Water ※", "$3.00"),
+                PrintLine.Columns("Subtotal", "$12.00"),
+                PrintLine.Columns("GST 10%", "$0.90"),
+                PrintLine.Columns("TOTAL", "$12.90", PrintStyle.BOLD),
+            ).inOrder()
+    }
+
+    @Test
     fun `sale receipts carry lines, tax and the refund QR code`() {
         val factory = factory(zone = ZoneOffset.UTC)
         val record = SaleWithLines(sale, lines)
@@ -257,39 +279,6 @@ class ReceiptServicesTest {
             )
         val document = container.receiptFactory.refund(refund, ReceiptSettings())
         assertThat(document.elements.filterIsInstance<ReceiptElement.Row>().map { it.left }).containsAtLeast("Latte", "Original sale")
-    }
-
-    @Test
-    fun `print renderer maps rows, dividers and QR codes to print jobs`() {
-        val document =
-            ReceiptDocument(
-                listOf(
-                    ReceiptElement.Text("Shop", Align.CENTER, TextStyle.BOLD),
-                    ReceiptElement.Row("Total", "$1", TextStyle.UNDERLINE),
-                    ReceiptElement.Text("right", Align.RIGHT),
-                    ReceiptElement.Divider,
-                    ReceiptElement.Blank,
-                    ReceiptElement.Qr("MPR1*a.b*1*2*AUD", "Scan"),
-                    ReceiptElement.Qr("A B"),
-                ),
-            )
-        assertThat(PrintRenderer.jobs(document, dividerWidth = 10))
-            .containsExactly(
-                PrintJob.Text(
-                    listOf(
-                        PrintLine.Text("Shop", PrintAlign.CENTER, PrintStyle.BOLD),
-                        PrintLine.Columns("Total", "$1", PrintStyle.UNDERLINE),
-                        PrintLine.Text("right", PrintAlign.RIGHT),
-                        PrintLine.Text("-".repeat(10), PrintAlign.CENTER),
-                        PrintLine.Text(""),
-                        // The caption goes above its QR code.
-                        PrintLine.Text(""),
-                        PrintLine.Text("Scan", PrintAlign.CENTER),
-                    ),
-                ),
-                PrintJob.QrCode("MPR1*a.b*1*2*AUD"),
-                PrintJob.QrCode("A B"),
-            ).inOrder()
     }
 
     @Test

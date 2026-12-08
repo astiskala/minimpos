@@ -446,6 +446,9 @@ Widths: `contentMaxWidth` 560, `listMaxWidth` 640, `narrowActionMaxWidth` 320. H
 
 - **Screen margin.** Every screen's content, including the sale screen's search, category chips, Custom item button and
   product grid, starts `screenPadding` from the edge; gaps between items use `spacing`.
+- **Paragraphs.** Scrolling screen columns space their children. In Settings lists, where rows meet without a gap,
+  standalone notes take half `spacing` above and below so consecutive paragraphs sit one `spacing` apart. Inset
+  notices take a full `spacing` on each side vertically to separate the tinted panel from the surrounding text.
 - **Outline width.** `border` (1 dp) for secondary buttons, chips, the `ActionGroup` border and products in the cart.
 - **Edge to edge** with transparent system bars; the theme measures the area between them (`MiniMposTheme`).
 - **Columns** cap at `contentMaxWidth` (lists `listMaxWidth`) and centre on tablets; History and Settings go two-pane
@@ -525,7 +528,7 @@ tiles already in the cart use `primary-container` with a 1 dp `primary` border. 
 
 ### Dialogs
 
-`ConfirmDialog`, `ResultDialog`, `InfoDialog`, `TextInputDialog`, `ActionOptionsDialog`, `EmailReceiptDialog` and
+`ConfirmDialog`, `ResultDialog`, `InfoDialog`, `ActionOptionsDialog`, `EmailAddressDialog` and
 `SharedKeyDialog` wrap Material `AlertDialog`. Result dialogs show a 40 dp `StatusBadge`. Dialog buttons are shared
 `CompactTertiaryButton` slots, retaining destructive and disabled states. Dialog surfaces use `xl` and
 `surface-container-high` (white), so inner cards and notices keep their grey; inner cards retain `md`. Dialogs
@@ -551,8 +554,8 @@ row. A saved secret's "Set" and "Not set" stay green and red because they are st
 ### Keypad and amounts
 
 `Keypad` / `NumericKeypad`: `FilledTonalButton` keys, `md` shape, `keyHeight`, `keySpacing` gap, digits in
-`headline-sm`. Compact screens use the full-screen keypad so the primary action stays in view. PIN entry uses 16 dp
-dots.
+`headline-sm`. On compact screens the numeric keypad shares the remaining height. If the keys or their scaled labels
+need more room, the keys scroll and the primary action stays in view. PIN entry uses 16 dp dots.
 
 ### Status, empty and loading states
 

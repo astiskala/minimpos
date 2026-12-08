@@ -4,9 +4,12 @@ import app.minimpos.app.ArchitectureTest.Companion.app
 import app.minimpos.app.ArchitectureTest.Companion.callTo
 import app.minimpos.app.ArchitectureTest.Companion.callToSubtypeOf
 import app.minimpos.app.ArchitectureTest.Companion.within
+import app.minimpos.app.data.db.GiftCardStage
+import app.minimpos.app.data.db.HistoryKey
 import app.minimpos.app.data.db.RefundEntity
 import app.minimpos.app.data.db.SaleEntity
 import app.minimpos.app.data.db.SaleTenderEntity
+import app.minimpos.app.data.repo.GiftCardActivity
 import app.minimpos.app.data.repo.RefundBalance
 import app.minimpos.app.data.repo.returnsTo
 import app.minimpos.app.data.security.ManagerPolicy
@@ -20,6 +23,7 @@ import app.minimpos.app.data.settings.TerminalSettings
 import app.minimpos.app.feature.TransactionActions
 import app.minimpos.app.feature.capture.CaptureViewModel
 import app.minimpos.app.feature.capture.TipViewModel
+import app.minimpos.app.feature.history.HistoryPages
 import app.minimpos.app.feature.history.SaleDetailViewModel
 import app.minimpos.app.feature.persisting
 import app.minimpos.app.history.HistoryAccounting
@@ -30,6 +34,7 @@ import app.minimpos.app.payment.AutoDelivery
 import app.minimpos.app.payment.Captures
 import app.minimpos.app.payment.Checkout
 import app.minimpos.app.payment.CheckoutBook
+import app.minimpos.app.payment.CheckoutForm
 import app.minimpos.app.payment.CheckoutOperations
 import app.minimpos.app.payment.CheckoutRefunds
 import app.minimpos.app.payment.FinancialOperations
@@ -408,6 +413,22 @@ class DeepeningArchitectureTest {
     }
 
     @Test
+    fun `history cursors gift card stages and token compatibility stay with their decision owners`() =
+        displayReadings.forEach { it.check(app) }
+
+    @Test
+    fun `display readings reject reconstructing a cursor stage or token restriction`() =
+        reject(displayReadings, DisplayReadingViolation::class.java)
+
+    private class DisplayReadingViolation {
+        fun cursor() = HistoryKey("id", 0, false)
+
+        fun stage(stage: GiftCardStage) = stage.changesValue
+
+        fun token(form: CheckoutForm) = form.mexicanPayment == null
+    }
+
+    @Test
     fun `a receipt's kind decides both its document and its email envelope`() = receiptKind.check(app)
 
     @Test
@@ -463,6 +484,32 @@ class DeepeningArchitectureTest {
     }
 
     private companion object {
+        // Losing the actual activity key drops rows; guessing a main stage or terminal-only choice can make two surfaces disagree.
+        val displayReadings: List<ArchRule> =
+            listOf(
+                noClasses()
+                    .that(resideInAnyPackage("app.minimpos.app.feature..").or(type(DisplayReadingViolation::class.java)))
+                    .and()
+                    .haveNameNotMatching(within(HistoryPages::class.java.name))
+                    .should()
+                    .callConstructorWhere(
+                        DescribedPredicate.describe<JavaConstructorCall>(
+                            "construct a history cursor",
+                        ) { it.targetOwner.isEquivalentTo(HistoryKey::class.java) },
+                    ),
+                noClasses()
+                    .that()
+                    .haveNameNotMatching(within(GiftCardActivity::class.java.name))
+                    .should()
+                    .callMethodWhere(callTo(GiftCardStage::class.java.name, "getChangesValue")),
+                noClasses()
+                    .that()
+                    .haveNameMatching(
+                        within("app.minimpos.app.feature.sale.CheckoutScreensKt", DisplayReadingViolation::class.java.name),
+                    ).should()
+                    .callMethodWhere(callTo(CheckoutForm::class.java.name, "getCashBackMinor", "getMexicanPayment")),
+            )
+
         // Cleanup must follow a committed history deletion, never a screen's guess about an unknown outcome.
         val historyRemoval: ArchRule =
             noClasses()

@@ -72,9 +72,9 @@ fun PickerDialog(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier =
                 modifier
-                    .fillMaxWidth()
                     .padding(if (compact) Spacing.Medium else Spacing.XLarge)
-                    .widthIn(max = LocalDimens.current.contentMaxWidth),
+                    .widthIn(max = LocalDimens.current.contentMaxWidth)
+                    .fillMaxWidth(),
         ) {
             Column(
                 Modifier

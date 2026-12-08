@@ -331,6 +331,7 @@ class TapToPaySettingsTest {
         assertThat(container.settingsState.value.terminal.paymentsAppInstallationId).isEmpty()
         assertThat(paymentsApp.opened).hasSize(1)
         assertThat(paymentsApp.opened.single()).doesNotContain("reboard=true")
+        compose.onNodeWithTag("setUpTapToPay").assertDoesNotExist()
         assertThat(management.requests).isEmpty()
 
         management.result = ManagementResult.Done("BT-1", FakePaymentsApp.INSTALLATION_ID)

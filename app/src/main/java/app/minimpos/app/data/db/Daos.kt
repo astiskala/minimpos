@@ -218,6 +218,10 @@ interface SaleDao {
         WHERE captureStartedAt >= :afterAt AND captureStartedAt <= :beforeAt
         AND (captureStartedAt < :beforeAt OR id < :beforeId)
         UNION ALL
+        SELECT id, cashHandedOverAt AS at, 0 AS refund, 0 AS giftCard FROM sales
+        WHERE cashHandedOverAt >= :afterAt AND cashHandedOverAt <= :beforeAt
+        AND (cashHandedOverAt < :beforeAt OR id < :beforeId)
+        UNION ALL
         SELECT saleId AS id, createdAt AS at, 0 AS refund, 0 AS giftCard FROM sale_tenders
         WHERE createdAt >= :afterAt AND createdAt <= :beforeAt
         AND (createdAt < :beforeAt OR saleId < :beforeId)

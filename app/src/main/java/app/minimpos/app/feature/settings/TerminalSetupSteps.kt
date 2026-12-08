@@ -970,7 +970,7 @@ private fun ColumnScope.TapToPayStep(
         )
     }
     setup.storeChoices?.let { StoreChoiceDialog(it, onChooseStore) }
-    TapToPayButtons(boarded, setup.tapToPay, onSetUp, onRemove)
+    TapToPayButtons(boarded, setup.tapToPay, setup.reboardRequired, onSetUp, onRemove)
 }
 
 /** Store IDs with merchant reference/description; null selection closes without changing the saved store. */
@@ -996,6 +996,7 @@ private fun StoreChoiceDialog(
 private fun TapToPayButtons(
     boarded: Boolean,
     result: ActionState,
+    reboardRequired: Boolean,
     onSetUp: (again: Boolean) -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -1005,6 +1006,14 @@ private fun TapToPayButtons(
             SecondaryButton(stringResource(R.string.settings_set_up_again), {
                 onSetUp(true)
             }, tag, loading = result.running, icon = Icons.Default.Refresh)
+        } else if (reboardRequired) {
+            PrimaryButton(
+                stringResource(R.string.settings_set_up_again),
+                { onSetUp(true) },
+                Modifier.testTag("reboardTapToPay"),
+                loading = result.running,
+                icon = Icons.Default.Refresh,
+            )
         } else {
             PrimaryButton(
                 stringResource(R.string.settings_set_up_tap_to_pay),

@@ -57,6 +57,28 @@ class CheckoutTest {
     ) = Checkout(form, payment, totals, aud, kind, printer)
 
     @Test
+    fun `a saved-card offer and start both exclude terminal-only choices and holds`() {
+        val ordinary = checkout(form = CheckoutForm(customerReference = "shopper"))
+        val card = StoredCard("card", "visa", "1111")
+        for (blocked in listOf(
+            ordinary.copy(form = ordinary.form.copy(cashBackMinor = 100)),
+            ordinary.copy(form = ordinary.form.copy(mexicanPayment = MexicanPayment.MONTHS_6)),
+            ordinary.copy(
+                form = ordinary.form.copy(audioGuidance = true),
+                payment = ordinary.payment.copy(audioGuidance = true),
+                audioGuidanceTarget = "AMS1-123",
+                audioGuidanceSimulated = true,
+            ),
+            ordinary.copy(kind = SaleKind.PRE_AUTHORISATION),
+        )) {
+            assertThat(blocked.offersSavedCard).isFalse()
+            assertThat(blocked.savedCardStart(card, now, ZoneOffset.UTC)).isNull()
+        }
+        assertThat(ordinary.offersSavedCard).isTrue()
+        assertThat(ordinary.savedCardStart(card, now, ZoneOffset.UTC)).isNotNull()
+    }
+
+    @Test
     fun `Mexican routing needs configured verified facts and never drops selected options for other tenders`() {
         val context = PaymentContext("TERMINAL", "AMS1-123", "POS", "Merchant", "TEST")
         val ready =

@@ -37,7 +37,7 @@ class SetupHelperTest {
     @Test
     fun `a link to one destination opens the helper with it chosen`() {
         script.executeScript("location.hash = 'destination-cloud'; location.reload();")
-        waitFor("return document.getElementById('destination-cloud').checked === true")
+        waitFor("return document.getElementById('destination-cloud')?.checked === true")
     }
 
     @Test

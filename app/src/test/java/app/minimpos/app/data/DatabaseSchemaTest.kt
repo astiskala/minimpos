@@ -71,11 +71,11 @@ class DatabaseSchemaTest {
         }
     }
 
-    private fun exportedSchema(version: Int = 24): JSONObject = schemaJson(version)
+    private fun exportedSchema(version: Int = CURRENT_SCHEMA): JSONObject = schemaJson(version)
 
     private fun createExportedDatabase(
         name: String,
-        version: Int = 24,
+        version: Int = CURRENT_SCHEMA,
     ) = createSchemaDatabase(context, name, version)
 
     private fun <T> withDatabase(
@@ -137,7 +137,7 @@ class DatabaseSchemaTest {
                     assertThat(refund.status).isEqualTo(RefundStatus.UNKNOWN)
                     assertThat(refund.originalTransactionId).isEqualTo("T.P")
                     assertThat(db.giftCardDao().pending()).isEmpty()
-                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(24)
+                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(CURRENT_SCHEMA)
                 }
             }
         } finally {
@@ -385,7 +385,7 @@ class DatabaseSchemaTest {
                     assertThat(sale.merchantReference).isEqualTo("MP-10")
                     assertThat(sale.poiReconciliationId).isNull()
                     assertThat(sale.savedCard).isFalse()
-                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(24)
+                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(CURRENT_SCHEMA)
                 }
             }
         } finally {
@@ -432,7 +432,7 @@ class DatabaseSchemaTest {
                             .single()
                             .name,
                     ).isEqualTo("GST")
-                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(24)
+                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(CURRENT_SCHEMA)
                 }
             }
         } finally {
@@ -463,7 +463,7 @@ class DatabaseSchemaTest {
                     assertThat(sale.status).isEqualTo(SaleStatus.DECLINED)
                     assertThat(sale.errorCondition).isEqualTo("Busy")
                     assertThat(sale.busyServiceId).isNull()
-                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(24)
+                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(CURRENT_SCHEMA)
                 }
             }
         } finally {
@@ -496,7 +496,7 @@ class DatabaseSchemaTest {
                     assertThat(sale.captureStartedAt).isEqualTo(200)
                     assertThat(sale.captureStatus?.name).isEqualTo("UNKNOWN")
                     assertThat(sale.totalMinor).isEqualTo(1000)
-                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(24)
+                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(CURRENT_SCHEMA)
                 }
             }
         } finally {

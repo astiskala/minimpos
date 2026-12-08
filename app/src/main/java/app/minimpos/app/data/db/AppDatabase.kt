@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HistorySwitchEntity::class,
         GiftCardOperationEntity::class,
     ],
-    version = 24,
+    version = 25,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -226,6 +226,14 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
+        /** Index existing handover times for bounded processing-day reads without rewriting any payments. */
+        val MIGRATION_24_25: Migration =
+            object : Migration(24, 25) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("CREATE INDEX `index_sales_cashHandedOverAt_id` ON `sales` (`cashHandedOverAt`, `id`)")
+                }
+            }
+
         /** Opens lazily on first query with versioned migrations; no destructive fallback is configured. */
         fun create(context: Context): AppDatabase =
             Room
@@ -238,6 +246,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_14_15,
                     MIGRATION_15_16,
                     MIGRATION_16_24,
+                    MIGRATION_24_25,
                 ).build()
     }
 }

@@ -68,7 +68,7 @@ class GiftCardActivityTest {
         assertThat(unknownProvider.provider).isNull()
         assertThat(unknownProvider.cardLastFour).isNull()
         assertThat(unknownProvider.kind).isEqualTo(GiftCardStage.DEACTIVATE)
-        assertThat(unknownProvider.change?.stage).isEqualTo(GiftCardStage.DEACTIVATE)
+        assertThat(unknownProvider.mainStage.stage).isEqualTo(GiftCardStage.DEACTIVATE)
         val refused = activity(stage(GiftCardStage.CASH_OUT, GiftCardStatus.DECLINED))
         assertThat(refused.balanceMinor).isNull()
         assertThat(refused.value).isNull()
@@ -82,13 +82,14 @@ class GiftCardActivityTest {
             val succeeded = stage(kind)
             val continued = activity(funding, refused, succeeded)
 
-            assertThat(continued.change).isEqualTo(succeeded)
+            assertThat(activity(funding).mainStage.merchantReference).isEqualTo(funding.merchantReference)
+            assertThat(continued.mainStage).isEqualTo(succeeded)
             assertThat(continued.value).isEqualTo(succeeded)
             assertThat(continued.delivered).isTrue()
             assertThat(continued.needsAttention).isFalse()
 
             val undone = activity(funding, refused, succeeded, stage(GiftCardStage.UNDO_LOAD))
-            assertThat(undone.change).isEqualTo(succeeded)
+            assertThat(undone.mainStage.merchantReference).isEqualTo(succeeded.merchantReference)
         }
     }
 

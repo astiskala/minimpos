@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -97,7 +96,6 @@ import app.minimpos.app.ui.components.PrimaryButton
 import app.minimpos.app.ui.components.ProcessingContent
 import app.minimpos.app.ui.components.QrImage
 import app.minimpos.app.ui.components.ReceiptLogoPreview
-import app.minimpos.app.ui.components.SecondaryButton
 import app.minimpos.app.ui.components.SharedKeyDialog
 import app.minimpos.app.ui.components.StatusBadge
 import app.minimpos.app.ui.components.StatusKind
@@ -485,27 +483,21 @@ private fun ImportBottomBar(
     when (state) {
         is ImportUiState.Ready -> {
             val replaces = state.received.catalogue != null && state.mode == ImportMode.REPLACE
+            val again = state.boardingRequired && state.setUpAgain
             BottomActions {
                 PrimaryButton(
                     stringResource(
                         when {
                             state.keyPending -> R.string.settings_shared_key_check_again
+                            again -> R.string.settings_set_up_again
                             state.boardingRequired -> R.string.settings_set_up_tap_to_pay
                             else -> R.string.transfer_verify
                         },
                     ),
-                    { if (state.boardingRequired && !replaces) onBoard(false) else onImport(replaces, false) },
+                    { if (state.boardingRequired && !replaces) onBoard(again) else onImport(replaces, again) },
                     enabled = state.received.accepts(state.code),
-                    modifier = Modifier.testTag("import"),
+                    modifier = Modifier.testTag(if (again) "reboardTapToPay" else "import"),
                 )
-                if (state.boardingRequired && state.setUpAgain) {
-                    SecondaryButton(
-                        stringResource(R.string.settings_set_up_again),
-                        { if (replaces) onImport(true, true) else onBoard(true) },
-                        Modifier.testTag("reboardTapToPay"),
-                        icon = Icons.Default.Refresh,
-                    )
-                }
             }
         }
 
@@ -575,11 +567,10 @@ private fun TransferSummary(
             LabeledValue(stringResource(R.string.transfer_currency), catalogue.currencyCode)
         }
         LabeledValue(stringResource(R.string.transfer_part_settings), if (settings) stringResource(R.string.transfer_included) else none)
-        if (secretDetails != null) {
-            TransferDetail(stringResource(R.string.transfer_part_secrets), secretDetails)
-        } else {
-            LabeledValue(stringResource(R.string.transfer_part_secrets), if (secrets) stringResource(R.string.transfer_included) else none)
-        }
+        LabeledValue(
+            stringResource(R.string.transfer_part_secrets),
+            secretDetails ?: if (secrets) stringResource(R.string.transfer_included) else none,
+        )
         logo?.let {
             LabeledValue(stringResource(R.string.transfer_part_logo), stringResource(R.string.transfer_included))
             ReceiptLogoPreview(it, Modifier.fillMaxWidth().padding(Spacing.Small))
@@ -902,22 +893,10 @@ private fun ImportDone(
                     stringResource(R.string.transfer_imported),
                 )
             }
-            val secrets = secretNames(result.secrets)
-            secrets?.let { TransferDetail(stringResource(R.string.transfer_part_secrets), it) }
+            LabeledValue(stringResource(R.string.transfer_part_secrets), secretNames(result.secrets))
         }
         if (result.businessWarning) ActionMessage(stringResource(R.string.transfer_business_failed), isError = true)
         if (result.paymentsAppChecked) OutcomeNote(stringResource(R.string.transfer_tap_checked))
-    }
-}
-
-@Composable
-private fun TransferDetail(
-    label: String,
-    value: String,
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.XSmall)) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, modifier = Modifier.fillMaxWidth())
     }
 }
 

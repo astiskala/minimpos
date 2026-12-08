@@ -62,9 +62,11 @@ data class GiftCardActivity(
     /** The latest activation or load attempt; null before one was stored. */
     val value: GiftCardOperationEntity? get() = stages.lastOrNull { it.stage == GiftCardStage.ACTIVATE || it.stage == GiftCardStage.LOAD }
 
-    /** The latest activation, load, deactivation, cash-out or refund attempt; undo and funding stages do not replace it. */
-    val change: GiftCardOperationEntity? get() =
-        stages.lastOrNull { it.stage.changesValue && it.stage != GiftCardStage.UNDO_LOAD }
+    /** The stage identifying the activity on screens and receipts: the latest value change, or its funding before that.
+     * An undo or funding repair does not replace the original change or its merchant reference.
+     */
+    val mainStage: GiftCardOperationEntity get() =
+        stages.lastOrNull { it.stage.changesValue && it.stage != GiftCardStage.UNDO_LOAD } ?: funding ?: stages.first()
 
     /** The provider of its card; null when no stage names one. */
     val provider: GiftCardProvider? get() =

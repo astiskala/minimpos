@@ -7,9 +7,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -65,7 +67,11 @@ class CheckResultDialogTest {
         compose.onNodeWithTag("section_email").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("sendTestEmail"), 15_000)
         compose.onNodeWithTag("sendTestEmail").performScrollTo().performClick()
-        compose.onNodeWithTag("dialogInput").performTextInput("shopper@example.com")
+        compose.onNodeWithTag("dialogInput").performTextInput("shopper")
+        compose.onNodeWithTag("dialogConfirm").assertIsNotEnabled()
+        compose.onNodeWithText("Enter a valid email address").assertIsDisplayed()
+        compose.onNodeWithTag("dialogInput").performTextInput("@example.com")
+        compose.onNodeWithText("Enter a valid email address").assertDoesNotExist()
         compose.onNodeWithTag("dialogConfirm").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("testEmailResult"), 15_000)
         compose.onNodeWithTag("testEmailResult").assertIsDisplayed().assertTextContains("shopper@example.com", substring = true)

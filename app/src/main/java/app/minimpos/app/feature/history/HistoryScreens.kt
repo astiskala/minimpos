@@ -474,7 +474,7 @@ private fun historyRowText(
 
         is HistoryItem.GiftCard -> {
             val activity = item.activity
-            val main = activity.change ?: activity.funding ?: activity.stages.first()
+            val main = activity.mainStage
             HistoryRowText(
                 stringResource(R.string.history_gift_card, stringResource(giftCardStageLabel(activity.kind))),
                 listOfNotNull(time, activity.cardLastFour?.let { "**** $it" }, main.merchantReference).joinToString(" · "),

@@ -3,6 +3,7 @@ package app.minimpos.app.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import app.minimpos.app.MiniMposApp
 import app.minimpos.app.R
 import app.minimpos.app.TestEnvironment
@@ -30,10 +33,12 @@ import app.minimpos.app.feature.ActionState
 import app.minimpos.app.feature.settings.CapabilitiesActions
 import app.minimpos.app.feature.settings.CapabilityEditor
 import app.minimpos.app.feature.settings.CapabilityFeature
+import app.minimpos.app.feature.settings.SettingNote
 import app.minimpos.app.feature.settings.rememberCapabilityEdit
 import app.minimpos.app.terminal.AdyenCapabilitiesState
 import app.minimpos.app.terminal.DestinationCapabilities
 import app.minimpos.app.ui.components.LocalAppContainer
+import app.minimpos.app.ui.components.Notice
 import app.minimpos.app.ui.theme.MiniMposTheme
 import app.minimpos.terminal.transport.Fault
 import com.google.common.truth.Truth.assertThat
@@ -51,6 +56,24 @@ class CapabilityEditingTest {
 
     @get:Rule(order = 1)
     val compose = createRecordingComposeRule()
+
+    @Test
+    fun `inset requirement stays visually separate from surrounding text on AMS1`() {
+        compose.setContent {
+            MiniMposTheme {
+                Column {
+                    Text("Unverified")
+                    Notice("Confirm terminal model", inset = true)
+                    SettingNote("Setup indicators do not guarantee payment approval.")
+                }
+            }
+        }
+        val status = compose.onNodeWithText("Unverified").getUnclippedBoundsInRoot()
+        val panel = compose.onNodeWithText("Confirm terminal model").getUnclippedBoundsInRoot()
+        val note = compose.onNodeWithText("Setup indicators do not guarantee payment approval.").getUnclippedBoundsInRoot()
+        assertThat(panel.top - status.bottom).isAtLeast(8.dp)
+        assertThat(note.top - panel.bottom).isAtLeast(8.dp)
+    }
 
     @Test
     fun `admin relocking retains a non-secret capability draft`() {

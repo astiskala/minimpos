@@ -28,7 +28,7 @@ import app.minimpos.app.feature.lock.rememberManagerAction
 import app.minimpos.app.ui.components.ActionGroup
 import app.minimpos.app.ui.components.BottomActions
 import app.minimpos.app.ui.components.ConfirmDialog
-import app.minimpos.app.ui.components.EmailReceiptDialog
+import app.minimpos.app.ui.components.EmailAddressDialog
 import app.minimpos.app.ui.components.GroupAction
 import app.minimpos.app.ui.components.PrimaryButton
 import app.minimpos.app.ui.components.ReceiptPreview
@@ -96,7 +96,8 @@ fun ColumnScope.ReceiptActions(
     if (state.canEmail) OutcomeMessage(state.email)
     receipt?.let { ReceiptPreview(it, Modifier.align(Alignment.CenterHorizontally)) }
     if (askEmail) {
-        EmailReceiptDialog(
+        EmailAddressDialog(
+            title = stringResource(R.string.result_email),
             onSend = {
                 askEmail = false
                 val to = it

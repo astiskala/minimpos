@@ -149,9 +149,7 @@ fun CheckoutScreen(
         navigator = navigator,
         kind = kind,
         actions = CheckoutCallbacks(vm::pay, vm::scanWallet, vm::sendLink, vm::update),
-        tokens =
-            state.form.cashBackMinor == 0L && (tokens.isNotEmpty() || needsLookupApproval) && !state.audioGuidance &&
-                state.form.mexicanPayment == null,
+        tokens = state.offersSavedCard && (tokens.isNotEmpty() || needsLookupApproval),
         onChooseToken = {
             choosingToken = true
             if (needsLookupApproval) vm.findTokens()

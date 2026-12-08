@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import app.minimpos.app.data.db.HistoryKey
 import app.minimpos.app.data.db.RefundEntity
 import app.minimpos.app.data.db.SaleWithLines
-import app.minimpos.app.data.repo.HistoryItem
 import app.minimpos.app.data.repo.HistoryRepository
 import app.minimpos.app.data.repo.RefundRepository
 import app.minimpos.app.feature.ActionOutcome
@@ -50,7 +49,7 @@ import java.time.ZoneId
  *
  * @property loaded False until history has been read.
  * @property hasNewer Whether a newer page can be restored.
- * @property hasOlder Whether older matching entries remain.
+ * @property nextPage Cursor of the next older page; null when no more entries match.
  * @property filter The selected filter.
  * @property days The matching transactions grouped by day, newest day first.
  * @property query The search field's text; see [HistorySearch] for what it matches.
@@ -65,7 +64,7 @@ import java.time.ZoneId
 data class HistoryUiState(
     val loaded: Boolean = false,
     val hasNewer: Boolean = false,
-    val hasOlder: Boolean = false,
+    internal val nextPage: HistoryKey? = null,
     val filter: HistoryFilter = HistoryFilter.ALL,
     val days: List<HistoryDay> = emptyList(),
     val query: String = "",
@@ -77,6 +76,9 @@ data class HistoryUiState(
     val reconcile: ActionState = ActionState(),
     val reconciliation: TerminalReconciliationReport? = null,
 ) {
+    /** Whether older matching entries remain. */
+    val hasOlder: Boolean get() = nextPage != null
+
     /** Whether the filter, the search or the payment method leaves transactions out. */
     val narrowed: Boolean get() = filter != HistoryFilter.ALL || HistorySearch(query, method).isActive
 }
@@ -131,7 +133,7 @@ class HistoryViewModel(
                 savedMethods ?: PaymentMethodFilter.available(history.reader.methods()).also {
                     cachedMethods = generation to it
                 }
-            val (days, hasOlder) =
+            val (days, nextPage) =
                 paging.read(
                     cursors.lastOrNull(),
                     selected,
@@ -142,7 +144,7 @@ class HistoryViewModel(
             HistoryUiState(
                 loaded = true,
                 hasNewer = cursors.isNotEmpty(),
-                hasOlder = hasOlder,
+                nextPage = nextPage,
                 filter = selected,
                 days = days,
                 query = text,
@@ -166,10 +168,8 @@ class HistoryViewModel(
 
     /** Shows up to 100 older matching entries across seven days; summaries still include each whole filtered day. */
     fun older() {
-        val day = state.value.days.lastOrNull() ?: return
-        val item = day.items.lastOrNull() ?: return
-        val cursor = HistoryKey(item.id, day.times.getValue(item.id), item is HistoryItem.Refund)
-        if (state.value.hasOlder && pages.value.lastOrNull() != cursor) pages.value += cursor
+        val cursor = state.value.nextPage ?: return
+        if (pages.value.lastOrNull() != cursor) pages.value += cursor
     }
 
     /** Returns to the preceding, newer page. */

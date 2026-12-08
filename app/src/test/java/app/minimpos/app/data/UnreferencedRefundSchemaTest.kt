@@ -64,7 +64,7 @@ class UnreferencedRefundSchemaTest {
                     assertThat(checkout.processedAt).isEqualTo(300)
                     assertThat(checkout.unreferenced).isFalse()
                     assertUnreferencedAllowed(db)
-                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(24)
+                    assertThat(db.openHelper.readableDatabase.version).isEqualTo(CURRENT_SCHEMA)
                 }
             }
         } finally {

@@ -750,7 +750,16 @@ private fun SaleEntity.interrupted(): SaleEntity {
  */
 internal fun SaleWithLines.refundedBy(refund: RefundEntity): SaleWithLines {
     if (refund.cancellation) return copy(sale = sale.copy(holdCancelled = true))
-    val added = ReceiptLinesJson.decodeRefunded(refund.linesJson).groupBy { it.lineId }
+    val plan = ItemReturnPlan.decode(refund.linesJson)
+    val returned =
+        if (plan ==
+            null
+        ) {
+            ReceiptLinesJson.decodeRefunded(refund.linesJson)
+        } else {
+            plan.lines.takeIf { RefundBalance(this).complete(plan) }.orEmpty()
+        }
+    val added = returned.groupBy { it.lineId }
     val refundedLines =
         lines.map { line ->
             val quantity = added[line.id].orEmpty().sumOf { it.quantity }

@@ -87,7 +87,7 @@ internal fun RefundStart.pendingRefund(
         full = full,
         status = RefundStatus.PENDING,
         serviceId = serviceId,
-        linesJson = ReceiptLinesJson.encodeRefunded(lines),
+        linesJson = itemPlan?.encode() ?: ReceiptLinesJson.encodeRefunded(lines),
         cancellation = cancellation,
         context = expectedContext.takeIf { checkout },
         checkoutRefund = checkout,

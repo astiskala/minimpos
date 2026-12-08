@@ -38,5 +38,11 @@ object ReceiptLinesJson {
 
     /** Decodes refunded items stored by [encodeRefunded]; empty when [json] is null or unreadable. */
     fun decodeRefunded(json: String?): List<RefundedLine> =
-        json?.let { runCatching { StorageJson.decodeFromString(refundedSerializer, it) }.getOrNull() }.orEmpty()
+        json
+            ?.takeUnless {
+                it.startsWith(
+                    '{',
+                )
+            }?.let { runCatching { StorageJson.decodeFromString(refundedSerializer, it) }.getOrNull() }
+            .orEmpty()
 }

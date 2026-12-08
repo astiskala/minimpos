@@ -362,19 +362,10 @@ private fun RefundChoice(
                 Modifier.widthIn(max = dimens.contentMaxWidth).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(dimens.spacing),
             ) {
-                OriginalPaymentCard(original, money, formatDateTime)
-                RefundOriginNote(original.local != null)
-                VoucherKept(original, money)
-                RefundOptions(
-                    options = listOfNotNull(RefundOption.FULL, RefundOption.ITEMS.takeIf { original.itemsKnown }, RefundOption.AMOUNT),
-                    selected = state.option,
-                    onSelect = onSelectOption,
-                )
-                RefundAmount(state.refundMinor, original.remainingMinor, money)
-                RefundAllocation(state, original, money, onEditLeg, onResetAllocation)
-                ReturnComponents(original, state, money)
+                RefundReviewHeader(state, original, money, formatDateTime, onSelectOption, onEditLeg, onResetAllocation)
             }
         }
+        if (original.unfinishedItems != null) return@LazyColumn
         if (state.editingLeg != null) {
             keypad("legAmount", onLegAmount)
             return@LazyColumn
@@ -385,7 +376,13 @@ private fun RefundChoice(
             RefundOption.ITEMS -> {
                 items(lines, key = { it.id }, contentType = { "line" }) { line ->
                     Column(Modifier.widthIn(max = dimens.contentMaxWidth).fillMaxWidth().padding(top = dimens.spacing)) {
-                        RefundLine(line, state.selection[line.id] ?: 0, money, onQuantity)
+                        RefundLine(
+                            line,
+                            state.selection[line.id] ?: 0,
+                            original.cappedQuantity(line.id, line.quantity) ?: 0,
+                            money,
+                            onQuantity,
+                        )
                     }
                 }
             }
@@ -395,6 +392,38 @@ private fun RefundChoice(
             }
         }
     }
+}
+
+@Composable
+private fun ColumnScope.RefundReviewHeader(
+    state: RefundUiState,
+    original: RefundablePayment,
+    money: MoneyFormatter,
+    formatDateTime: (Long) -> String,
+    onSelectOption: (RefundOption) -> Unit,
+    onEditLeg: (String?) -> Unit,
+    onResetAllocation: () -> Unit,
+) {
+    OriginalPaymentCard(original, money, formatDateTime)
+    RefundOriginNote(original.local != null)
+    VoucherKept(original, money)
+    original.unfinishedItems?.let { progress ->
+        Notice(
+            stringResource(if (progress.unresolved) R.string.refund_items_check else R.string.refund_items_continue),
+            kind = NoticeKind.WARNING,
+        )
+        progress.plan.lines.forEach { Text(stringResource(R.string.receipt_quantity, it.quantity, it.name)) }
+        RefundAmount(state.refundMinor, original.remainingMinor, money)
+        return
+    }
+    RefundOptions(
+        options = listOfNotNull(RefundOption.FULL, RefundOption.ITEMS.takeIf { original.itemsKnown }, RefundOption.AMOUNT),
+        selected = state.option,
+        onSelect = onSelectOption,
+    )
+    RefundAmount(state.refundMinor, original.remainingMinor, money)
+    RefundAllocation(state, original, money, onEditLeg, onResetAllocation)
+    ReturnComponents(original, state, money)
 }
 
 /** The keypad editing an amount, as one lazy item [key] below the choices. */
@@ -585,10 +614,10 @@ private fun ColumnScope.RefundAmount(
 private fun ColumnScope.RefundLine(
     line: SaleLineEntity,
     selected: Int,
+    remaining: Int,
     money: MoneyFormatter,
     onQuantity: (lineId: Long, quantity: Int) -> Unit,
 ) {
-    val remaining = line.quantity - line.refundedQuantity
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(line.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

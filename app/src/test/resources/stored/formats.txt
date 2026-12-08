@@ -186,6 +186,20 @@ Room column: refunded lines: list of
     grossMinor required: long
     taxRateMilliPercent: int
 
+Room column: split item return plan: app.minimpos.app.data.repo.ItemReturnPlan
+  id required: string
+  lines required: list of
+    - app.minimpos.app.data.repo.RefundedLine
+      lineId required: long
+      name required: string
+      quantity required: int
+      unitPriceMinor required: long
+      grossMinor required: long
+      taxRateMilliPercent: int
+  allocation required: map
+    key: string
+    value: long
+
 Room column: tender allocation: sealed app.minimpos.app.data.repo.TenderAllocation
   items: items
     lines required: list of

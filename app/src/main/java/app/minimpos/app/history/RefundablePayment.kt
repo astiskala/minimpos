@@ -11,6 +11,7 @@ import app.minimpos.app.data.db.SaleTenderEntity
 import app.minimpos.app.data.db.SaleWithLines
 import app.minimpos.app.data.db.TenderKind
 import app.minimpos.app.data.db.route
+import app.minimpos.app.data.repo.ItemReturnPlan
 import app.minimpos.app.data.repo.RefundBalance
 import app.minimpos.app.data.repo.RefundedLine
 import app.minimpos.app.data.repo.TenderAllocation
@@ -29,6 +30,7 @@ import app.minimpos.terminal.client.TerminalClient
 import java.math.BigInteger
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.uuid.Uuid
 
 /** Why a payment cannot be refunded. */
 enum class RefundInvalidReason {
@@ -72,6 +74,9 @@ enum class RefundInvalidReason {
 
 /** What the operator chose to refund of a [RefundablePayment]. */
 sealed interface RefundChoice {
+    /** Only the outstanding tenders of the stored item selection, in their original amounts. */
+    data object ContinueItems : RefundChoice
+
     /** Everything that is left: a full reversal when nothing was refunded before, else the remaining amount. */
     data object Everything : RefundChoice
 
@@ -139,6 +144,7 @@ sealed interface Refundability {
  * @property tipMinor Tip included in the returned amount; null for unknown allocations.
  * @property reviewedRefunds Prior return identities/statuses used for review; null for foreign receipts or hold cancellations.
  * @property cash Whether this leg hands cash back for a cash tender ([originalTransactionId] is then the tender's ID).
+ * @property itemPlan Durable item selection shared across a multi-leg return; null for independent requests.
  */
 data class RefundStart(
     val saleId: String?,
@@ -165,6 +171,7 @@ data class RefundStart(
     val reviewedRefunds: Map<String, RefundStatus>? = null,
     /** Cash handed back locally for a cash tender; never sent to a terminal. */
     val cash: Boolean = false,
+    val itemPlan: ItemReturnPlan? = null,
 ) {
     init {
         require(amountMinor > 0) { "Refund amount must be positive" }
@@ -225,6 +232,9 @@ class RefundablePayment private constructor(
     /** The sale's return balance; null for a payment known only from its QR code. */
     private val balance = local?.let(::RefundBalance)
 
+    /** A split selection still awaiting one or more legs; a pending or unknown leg is checked, never repeated. */
+    val unfinishedItems get() = balance?.unfinished
+
     /** This tender's share of [balance]; null for the whole sale. */
     private val tenderReturns = tender?.let { balance?.of(it) }
 
@@ -274,8 +284,7 @@ class RefundablePayment private constructor(
     }
 
     /** The sale's lines with what is left of each, in cart order; empty when the sale is not [local]. */
-    val lines: List<RefundableLine> =
-        local?.sortedLines.orEmpty().map { RefundableLine(it.id, it.quantity, it.refundedQuantity, it.grossMinor) }
+    val lines: List<RefundableLine> = balance?.lines.orEmpty()
 
     private val linesById = lines.associateBy { it.lineId }
 
@@ -288,9 +297,25 @@ class RefundablePayment private constructor(
     /** How much [choice] refunds, in minor units; items are apportioned by [RefundCalculator.amountFor]. */
     fun amountFor(choice: RefundChoice): Long =
         when (choice) {
-            RefundChoice.Everything -> remainingMinor
-            is RefundChoice.Items -> RefundCalculator.amountFor(lines, choice.selection, remainingMinor)
-            is RefundChoice.Amount -> choice.minor
+            RefundChoice.ContinueItems -> {
+                unfinishedItems
+                    ?.takeUnless { it.unresolved }
+                    ?.outstanding
+                    ?.values
+                    ?.sum() ?: 0
+            }
+
+            RefundChoice.Everything -> {
+                remainingMinor
+            }
+
+            is RefundChoice.Items -> {
+                RefundCalculator.amountFor(lines, choice.selection, remainingMinor)
+            }
+
+            is RefundChoice.Amount -> {
+                choice.minor
+            }
         }
 
     /** Whether [choice] refunds more than 0 and no more than what is left. */
@@ -346,6 +371,7 @@ class RefundablePayment private constructor(
      */
     fun proposal(choice: RefundChoice): Map<String, Long> {
         if (legs.isEmpty() || !isValid(choice)) return emptyMap()
+        if (choice == RefundChoice.ContinueItems) return unfinishedItems?.outstanding.orEmpty()
         val amount = amountFor(choice)
         val balances = legs.associate { checkNotNull(it.tender).id to it.remainingMinor }
         val earmarked = (choice as? RefundChoice.Items)?.let { earmarks(it, balances, amount) }.orEmpty()
@@ -361,6 +387,8 @@ class RefundablePayment private constructor(
         allocation: Map<String, Long>,
     ): Boolean {
         if (legs.isEmpty() || !isValid(choice)) return false
+        if (choice == RefundChoice.ContinueItems) return allocation == unfinishedItems?.outstanding
+        if (unfinishedItems != null) return false
         val known = legs.associateBy { checkNotNull(it.tender).id }
         if (!known.keys.containsAll(allocation.keys)) return false
         val total = allocation.values.fold(0L) { sum, minor -> Math.addExact(sum, minor) }
@@ -371,7 +399,7 @@ class RefundablePayment private constructor(
      * The return of [choice] as one request per original tender with a positive amount in [allocation] (a [proposal],
      * possibly adjusted by staff), in payment order; null unless [allocationValid]. Each card leg reverses its own
      * transaction in its own original context (fully, when [choice] is everything that tender ever collected); a cash
-     * leg is handed back locally. Returned items travel with the first leg, and every leg carries the same review
+     * leg is handed back locally. Multi-leg item returns carry one durable plan, and every leg carries the same review
      * snapshot. Without [legs] this is the single [request].
      */
     fun requests(
@@ -386,12 +414,19 @@ class RefundablePayment private constructor(
         val lines = (choice as? RefundChoice.Items)?.let(::refundedLines).orEmpty()
         val reviewed = local?.refunds?.filter { it.status != RefundStatus.FAILED }?.associate { it.id to it.status }
         val chosen = legs.filter { (allocation[checkNotNull(it.tender).id] ?: 0) > 0 }
-        return chosen.mapIndexed { index, leg ->
+        val plan =
+            when {
+                choice == RefundChoice.ContinueItems -> unfinishedItems?.plan
+                lines.isNotEmpty() && chosen.size > 1 -> ItemReturnPlan(Uuid.random().toString(), lines, allocation.filterValues { it > 0 })
+                else -> null
+            }
+        return chosen.map { leg ->
             val minor = checkNotNull(allocation[checkNotNull(leg.tender).id])
             val start = checkNotNull(leg.request(RefundChoice.Amount(minor), referencePrefix, now, zone))
             start.copy(
                 full = !leg.cash && choice == RefundChoice.Everything && leg.whole(minor),
-                lines = if (index == 0) lines else emptyList(),
+                lines = if (plan == null) lines else emptyList(),
+                itemPlan = plan,
                 reviewedRefunds = reviewed,
             )
         }
@@ -410,16 +445,29 @@ class RefundablePayment private constructor(
         val itemTenders =
             legs.mapNotNull { leg ->
                 val tender = checkNotNull(leg.tender)
-                (TenderAllocationJson.decode(tender.allocationJson) as? TenderAllocation.Items)?.let { tender.id to it }
+                (TenderAllocationJson.decode(tender.allocationJson) as? TenderAllocation.Items)?.let {
+                    Triple(tender.id, it, balance?.returnedUnits(tender).orEmpty())
+                }
             }
         val earmarks = mutableMapOf<String, Long>()
         var left = amount
         record.sortedLines.forEach { line ->
-            var units = (choice.selection[line.id] ?: 0).coerceIn(0, line.quantity - line.refundedQuantity)
-            var counted = line.refundedQuantity
-            itemTenders.forEach { (id, items) ->
+            val available = linesById.getValue(line.id)
+            var units = (choice.selection[line.id] ?: 0).coerceIn(0, available.remainingQuantity)
+            var counted = available.refundedQuantity
+            var previouslySelected =
+                (
+                    counted -
+                        itemTenders.sumOf { (_, items, returned) ->
+                            minOf(returned[line.id] ?: 0, items.lines.filter { it.position == line.position }.sumOf { it.quantity })
+                        }
+                ).coerceAtLeast(0)
+            itemTenders.forEach { (id, items, returned) ->
                 val paid = items.lines.filter { it.position == line.position }.sumOf { it.quantity }
-                val taken = minOf(units, paid)
+                val unreturned = (paid - (returned[line.id] ?: 0)).coerceAtLeast(0)
+                val consumed = minOf(previouslySelected, unreturned)
+                previouslySelected -= consumed
+                val taken = minOf(units, unreturned - consumed)
                 if (taken > 0) {
                     val share = RefundCalculator.lineAmount(RefundableLine(line.id, line.quantity, counted, line.grossMinor), taken)
                     val granted = minOf(share, left, (balances[id] ?: 0) - (earmarks[id] ?: 0)).coerceAtLeast(0)
@@ -474,12 +522,10 @@ class RefundablePayment private constructor(
 
     private fun refundedLines(choice: RefundChoice.Items): List<RefundedLine> =
         local?.sortedLines.orEmpty().mapNotNull { line ->
-            val quantity = choice.selection[line.id]?.takeIf { it > 0 } ?: return@mapNotNull null
-            val share =
-                RefundCalculator.lineAmount(
-                    RefundableLine(line.id, line.quantity, line.refundedQuantity, line.grossMinor),
-                    quantity,
-                )
+            val available = linesById.getValue(line.id)
+            val quantity = (choice.selection[line.id] ?: 0).coerceIn(0, available.remainingQuantity)
+            if (quantity == 0) return@mapNotNull null
+            val share = RefundCalculator.lineAmount(available, quantity)
             RefundedLine(line.id, line.name, quantity, line.unitPriceMinor, share, line.taxRateMilliPercent)
         }
 

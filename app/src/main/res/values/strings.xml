@@ -355,6 +355,8 @@
   <string name="refund_not_local">This sale was taken on another device, so items cannot be selected. Refund in full or enter an amount.</string>
   <string name="refund_original_amount">Original amount</string>
   <string name="refund_already_refunded">Already refunded</string>
+  <string name="refund_items_check">Check the unfinished refund in History before continuing.</string>
+  <string name="refund_items_continue">Finish this item return. Only the unpaid part will be refunded.</string>
   <string name="refund_option_full">Full</string>
   <string name="refund_option_items">Items</string>
   <string name="refund_option_amount">Amount</string>

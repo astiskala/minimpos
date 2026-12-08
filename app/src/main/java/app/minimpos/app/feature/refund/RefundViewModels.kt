@@ -71,10 +71,14 @@ data class RefundUiState(
     /** The chosen [option] with its details. */
     val choice: RefundChoice
         get() =
-            when (option) {
-                RefundOption.FULL -> RefundChoice.Everything
-                RefundOption.ITEMS -> RefundChoice.Items(selection)
-                RefundOption.AMOUNT -> RefundChoice.Amount(amount.minor)
+            if (original?.unfinishedItems != null) {
+                RefundChoice.ContinueItems
+            } else {
+                when (option) {
+                    RefundOption.FULL -> RefundChoice.Everything
+                    RefundOption.ITEMS -> RefundChoice.Items(selection)
+                    RefundOption.AMOUNT -> RefundChoice.Amount(amount.minor)
+                }
             }
 
     /** The amount the chosen [option] refunds, in minor units; 0 before the payment is known. */

@@ -117,6 +117,7 @@ class RefundRepository(
         }
         if (refund.cancellation) return true
         val balance = RefundBalance(this)
+        if (!balance.allowsItems(refund)) return false
         val approved = tenders.filter { it.approved }
         if (refund.amountMinor !in 1..balance.remainingMinor || (approved.size > 1 && refund.tenderId == null)) return false
         val id = refund.tenderId ?: return !refund.cash

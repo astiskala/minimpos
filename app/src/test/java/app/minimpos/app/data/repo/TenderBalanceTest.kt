@@ -14,6 +14,7 @@ import app.minimpos.app.history.HistoryActivityKind
 import app.minimpos.app.history.HistoryScope
 import app.minimpos.core.payment.PaymentContext
 import app.minimpos.core.split.CashPayment
+import app.minimpos.core.voucher.MealVoucherScheme
 import app.minimpos.terminal.client.TerminalCurrencyTotals
 import app.minimpos.terminal.client.TerminalTotalsOutcome
 import com.google.common.truth.Truth.assertThat
@@ -51,6 +52,24 @@ class TenderBalanceTest {
         allocation: TenderAllocation?,
         status: SaleStatus = SaleStatus.APPROVED,
     ) = SaleTenderEntity("s-$sequence", "s", sequence, 300, 300, status, allocationJson = TenderAllocationJson.encode(allocation))
+
+    @Test
+    fun `item allocations leave only unpaid eligible units for a voucher`() {
+        val sold = lines.mapIndexed { index, line -> line.copy(mealVoucherEligible = index == 0) }
+        val allocation = TenderAllocation.Items(listOf(AllocatedLine(0, 3, 900)))
+        val cash = tender(1, allocation).copy(kind = TenderKind.CASH, requestedMinor = 900, authorisedMinor = 900)
+        val balance = TenderBalance.of(sale.copy(paidMinor = 900), sold, listOf(cash))
+        assertThat(balance.unpaidMinor).isEqualTo(100)
+        assertThat(balance.acceptsVoucher(100, MealVoucherScheme.EUROPE_CARD_SCHEME)).isFalse()
+    }
+
+    @Test
+    fun `a partial approval allocating all units leaves amount mode but not item mode`() {
+        val all = TenderAllocation.Items(listOf(AllocatedLine(0, 3, 900), AllocatedLine(1, 1, 100)))
+        val balance = TenderBalance.of(sale, lines, listOf(tender(1, all).copy(requestedMinor = 1000)))
+        assertThat(balance.itemsOpen).isFalse()
+        assertThat(balance.accepts(700, null)).isTrue()
+    }
 
     @Test
     fun `equal shares continue the split begun and the last share takes what is unpaid`() {

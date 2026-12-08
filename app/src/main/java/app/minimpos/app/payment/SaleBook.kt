@@ -413,13 +413,11 @@ class SaleBook(
             TenderBalance(
                 totals.amounts.gross,
                 0,
-                totals.lines.mapIndexed { index, priced -> AllocatableLine(index.toLong(), priced.line.quantity, 0, priced.amounts.gross) },
+                totals.lines.mapIndexed { index, priced ->
+                    AllocatableLine(index.toLong(), priced.line.quantity, 0, priced.amounts.gross, priced.line.mealVoucherEligible)
+                },
                 emptyList(),
                 itemsAllowed = !manualCapture,
-                eligibleMinor =
-                    totals.lines.filter { it.line.mealVoucherEligible }.fold(
-                        0L,
-                    ) { sum, priced -> Math.addExact(sum, priced.amounts.gross) },
             )
 
         /** [request] as the new PENDING sale [id], started at [createdAt] (epoch ms), before anything is sent. */

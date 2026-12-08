@@ -773,24 +773,20 @@ class TerminalClient(
 
         /**
          * The payment [response] said; null when it has no result this version can read (missing, or a value it does
-         * not know), which leaves the payment unknown rather than declined.
+         * not know), or a partial approval without a usable authorized amount. An unreadable answer needs recovery.
          */
         internal fun mapPayment(
             response: PaymentResponse,
             minor: (BigDecimal?, String?) -> Long?,
         ): TransactionDetails? {
-            if (response.response?.result == null) return null
+            val result = response.response?.result ?: return null
+            val amounts = response.paymentResult?.amountsResp
+            val authorised = minor(amounts?.authorizedAmount, amounts?.currency)
+            if (result == ResultType.PARTIAL && (authorised == null || authorised <= 0)) return null
             val additional = AdditionalResponseParser.parse(response.response?.additionalResponse)
             val card = response.paymentResult?.paymentInstrumentData?.cardData
             val storedId =
                 additional[NexoVocabulary.TOKENIZATION_STORED_PAYMENT_METHOD_ID] ?: additional[NexoVocabulary.RECURRING_DETAIL_REFERENCE]
-            val online = response.paymentResult?.isOnlineFlag != false && additional[NexoVocabulary.OFFLINE] != "true"
-            val offlineMode =
-                when {
-                    online -> OfflineProcessingMode.ONLINE
-                    !additional[NexoVocabulary.OFFLINE_AUTH_CODE].isNullOrBlank() -> OfflineProcessingMode.OFFLINE_EMV
-                    else -> OfflineProcessingMode.STORE_AND_FORWARD
-                }
             return details(
                 response = response.response,
                 additional = additional,
@@ -812,7 +808,7 @@ class TerminalClient(
                         ?.toString()
                         ?: additional[NexoVocabulary.INSTALLMENTS]?.trim()?.takeIf { count -> count.toIntOrNull()?.let { it > 1 } == true },
                 returnedPlanId = response.paymentResult?.instalment?.planID,
-                amountMinor = minor(response.paymentResult?.amountsResp?.authorizedAmount, response.paymentResult?.amountsResp?.currency),
+                amountMinor = authorised,
                 tipMinor = minor(response.paymentResult?.amountsResp?.tipAmount, response.paymentResult?.amountsResp?.currency),
                 surchargeMinor = minor(response.paymentResult?.amountsResp?.totalFeesAmount, response.paymentResult?.amountsResp?.currency),
                 cashBackMinor = minor(response.paymentResult?.amountsResp?.cashBackAmount, response.paymentResult?.amountsResp?.currency),
@@ -831,9 +827,21 @@ class TerminalClient(
                         Tokenization(storedPaymentMethodId = it)
                     },
                 givingServiceId = additional[NexoVocabulary.ADYEN_GIVING_SERVICE_ID]?.trim()?.ifEmpty { null },
-                offlineMode = offlineMode,
+                offlineMode = offlineMode(response, additional),
                 unconfirmedBatchCount = additional[NexoVocabulary.UNCONFIRMED_BATCH_COUNT]?.trim()?.toIntOrNull()?.takeIf { it >= 0 },
             )
+        }
+
+        private fun offlineMode(
+            response: PaymentResponse,
+            additional: Map<String, String>,
+        ): OfflineProcessingMode {
+            val online = response.paymentResult?.isOnlineFlag != false && additional[NexoVocabulary.OFFLINE] != "true"
+            return when {
+                online -> OfflineProcessingMode.ONLINE
+                !additional[NexoVocabulary.OFFLINE_AUTH_CODE].isNullOrBlank() -> OfflineProcessingMode.OFFLINE_EMV
+                else -> OfflineProcessingMode.STORE_AND_FORWARD
+            }
         }
 
         /**

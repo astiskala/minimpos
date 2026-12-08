@@ -19,8 +19,6 @@ import app.minimpos.core.voucher.MealVoucherScheme
  * @param lines The sale's lines as sold; empty before a new sale is stored (positions then follow the cart).
  * @param tenders The sale's tender rows.
  * @param itemsAllowed Whether the sale is an immediate-charge sale whose items can be allocated.
- * @property eligibleMinor Gross of the lines a meal voucher may pay for where its market requires product eligibility,
- *   in minor units; custom items never count.
  */
 class TenderBalance(
     val totalMinor: Long,
@@ -28,7 +26,6 @@ class TenderBalance(
     lines: List<AllocatableLine>,
     tenders: List<SaleTenderEntity>,
     itemsAllowed: Boolean = true,
-    val eligibleMinor: Long = 0,
 ) {
     private val active = tenders.filter { it.approved || it.unresolved }
 
@@ -70,7 +67,13 @@ class TenderBalance(
         lines.map { it.copy(allocatedQuantity = allocated[it.lineId.toInt()] ?: 0) }
 
     /** Whether units can be chosen: every collecting tender so far was an item allocation, so none is ambiguous. */
-    val itemsOpen: Boolean = itemsAllowed && allocations.all { it is TenderAllocation.Items } && lines.any { it.remainingQuantity > 0 }
+    val itemsOpen: Boolean = itemsAllowed && allocations.all { it is TenderAllocation.Items } && this.lines.any { it.remainingQuantity > 0 }
+
+    /** Gross of unallocated voucher-eligible units, before deducting amount-only voucher tenders, in minor units. */
+    val eligibleMinor: Long =
+        this.lines.filter { it.mealVoucherEligible }.fold(0L) { sum, line ->
+            Math.addExact(sum, TenderSplit.lineAmount(line, line.remainingQuantity))
+        }
 
     /** The next share of an equal split already begun; null before one begins or once every share was collected. */
     val nextShare: TenderAllocation.Share? =
@@ -159,10 +162,17 @@ class TenderBalance(
             TenderBalance(
                 sale.totalMinor,
                 sale.paidMinor,
-                lines.sortedBy { it.position }.map { AllocatableLine(it.position.toLong(), it.quantity, 0, it.grossMinor) },
+                lines.sortedBy { it.position }.map {
+                    AllocatableLine(
+                        it.position.toLong(),
+                        it.quantity,
+                        0,
+                        it.grossMinor,
+                        it.mealVoucherEligible,
+                    )
+                },
                 tenders,
                 itemsAllowed = sale.kind == SaleKind.SALE && !sale.manualCapture,
-                eligibleMinor = lines.filter { it.mealVoucherEligible }.fold(0L) { sum, line -> Math.addExact(sum, line.grossMinor) },
             )
     }
 }

@@ -6,8 +6,8 @@ kover = "0.9.11"
 spotless = "8.12.0"
 ktlint = "1.8.0"
 # detekt 1.x is built on Kotlin 2.0 and cannot analyse this project's Kotlin 2.4 code; 2.0 is built on Kotlin 2.4.
-detekt = "2.0.0-alpha.6"
-composeRules = "0.6.8"
+detekt = "2.0.0-alpha.7"
+composeRules = "0.6.10"
 # Only used to check KDoc: every module's check fails when a [link] does not resolve.
 dokka = "2.2.0"
 # Mutation testing (./gradlew mutationTest); not part of the quality gate.
